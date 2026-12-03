@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Regor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #000;
+    --fg: #fff;
+    --dim: #8a8a8a;
+    --sym: rgba(255,255,255,.4);
+    color-scheme: dark;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  *, *::before, *::after { box-sizing: inherit; }
+  html, body { height: 100%; margin: 0; background: var(--bg); }
+  body {
+    position: relative;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    font-family: "Sora", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--fg);
+  }
+  h1 {
+    margin: 0;
+    text-align: center;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    font-size: clamp(2.6rem, 11vw, 7.5rem);
+    animation: rise 1.2s cubic-bezier(.2,.7,.2,1) both;
+  }
+  h1 .hi { display: block; font-weight: 300; color: var(--dim); }
+  h1 .name { display: block; font-weight: 700; color: var(--fg); }
+
+  .sym {
+    position: absolute;
+    width: var(--s, 28px);
+    height: var(--s, 28px);
+    color: var(--sym);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    animation: float var(--t, 9s) ease-in-out var(--d, 0s) infinite alternate;
+    pointer-events: none;
+  }
+  .sym.solid { fill: currentColor; stroke: none; }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes float {
+    from { transform: translate(0, 0) rotate(0deg); }
+    to   { transform: translate(10px, -16px) rotate(25deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    h1, .sym { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- plus -->
+<svg class="sym" style="top:12%;left:14%;--s:26px;--t:8s" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg>
+<!-- ring -->
+<svg class="sym" style="top:22%;right:16%;--s:40px;--t:11s;--d:-3s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>
+<!-- triangle -->
+<svg class="sym" style="bottom:20%;left:12%;--s:34px;--t:10s;--d:-5s" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/></svg>
+<!-- four-point star -->
+<svg class="sym solid" style="bottom:14%;right:18%;--s:30px;--t:9s;--d:-2s" viewBox="0 0 24 24"><path d="M12 1c1 6 5 10 11 11-6 1-10 5-11 11-1-6-5-10-11-11 6-1 10-5 11-11z"/></svg>
+<!-- diamond -->
+<svg class="sym" style="top:48%;left:6%;--s:22px;--t:12s;--d:-6s" viewBox="0 0 24 24"><path d="M12 2l10 10-10 10L2 12z"/></svg>
+<!-- cross -->
+<svg class="sym" style="top:8%;right:38%;--s:20px;--t:7s;--d:-1s" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>
+<!-- dot -->
+<svg class="sym solid" style="top:62%;right:8%;--s:12px;--t:8s;--d:-4s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>
+<!-- half circle -->
+<svg class="sym" style="bottom:8%;left:42%;--s:32px;--t:13s;--d:-7s" viewBox="0 0 24 24"><path d="M3 15a9 9 0 0 1 18 0zM12 15V6"/></svg>
+<!-- square -->
+<svg class="sym" style="top:34%;left:26%;--s:18px;--t:10s;--d:-2s" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+<!-- chevrons -->
+<svg class="sym" style="top:70%;right:30%;--s:26px;--t:9s;--d:-8s" viewBox="0 0 24 24"><path d="M6 8l6 6 6-6M6 14l6 6 6-6"/></svg>
+
+<h1><span class="hi">Hi,</span><span class="name">Soy Regor</span></h1>
+
+</body>
+</html>

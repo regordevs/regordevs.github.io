@@ -3,11 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1322">
+<meta name="apple-mobile-web-app-title" content="Grifos">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22 width=%2264%22 height=%2264%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%230b1322%22/%3E%3Crect x=%2215%22 y=%2250%22 width=%2228%22 height=%225%22 rx=%222%22 fill=%22%23e8ecf2%22/%3E%3Crect x=%2218%22 y=%2211%22 width=%2222%22 height=%2240%22 rx=%223%22 fill=%22%23e8ecf2%22/%3E%3Crect x=%2222%22 y=%2216%22 width=%2214%22 height=%2210%22 rx=%221.5%22 fill=%22%233aaf83%22/%3E%3Cpath d=%22M40 24h4q4 0 4 4v14q0 4 4 4q4 0 4-4V27l-4-5%22 fill=%22none%22 stroke=%22%23e2a83b%22 stroke-width=%223.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Monitor de Grifos</title>
 <meta name="claude:search" content="Panel de monitoreo de una red de 4 grifos (estaciones de servicio). Muestra tanques de Diesel, Regular y Premium con gráficos de anillo, alertas de nivel y un gráfico de líneas con las ventas de los últimos 7 días calculadas por variación de stock. Incluye selector de grifo y botón para simular la sincronización con un Excel en OneDrive. También conocido como dashboard de combustible o control de inventario de tanques.">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <style>
   :root{
     box-sizing:border-box;
@@ -94,7 +99,7 @@
         <div id="pnTitulo" class="text-lg sm:text-xl font-bold"></div>
         <div id="pnFecha" class="text-sm font-medium" style="color:#60a5fa"></div>
       </div>
-      <div data-html2canvas-ignore class="shrink-0 flex flex-wrap justify-end gap-2">
+      <div class="shrink-0 flex flex-wrap justify-end gap-2">
         <button id="dl" class="btn px-3 py-2 text-xs font-semibold">Descargar imagen</button>
         <button id="cp" class="px-3 py-2 text-xs font-semibold" style="background:#1a2740;color:var(--tp-text);border-radius:.6rem">Copiar</button>
         <button id="sh" class="hidden px-3 py-2 text-xs font-semibold" style="background:#1a2740;color:var(--tp-text);border-radius:.6rem">Compartir</button>
@@ -108,7 +113,7 @@
         <span><i class="dot" style="background:#fbbf24;border-radius:2px;height:3px;width:14px;vertical-align:middle"></i>Umbral 25% (Bajo)</span>
         <span><i class="dot" style="background:#fb7185;border-radius:2px;height:3px;width:14px;vertical-align:middle"></i>Umbral 10% (Crítico)</span>
       </div>
-      <button id="play" data-html2canvas-ignore aria-label="Pausar animación" class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs" style="background:#1a2740;color:var(--tp-text)">❚❚</button>
+      <button id="play" aria-label="Pausar animación" class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs" style="background:#1a2740;color:var(--tp-text)">❚❚</button>
     </div>
     <div id="tanques" class="grid grid-cols-1 sm:grid-cols-3 gap-6 py-2"></div>
   </section>
@@ -357,6 +362,7 @@ const fmtFecha = (f, largo) => new Date(f + "T12:00:00").toLocaleDateString("es-
         : { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
 
 let ctxActual = {};
+let tanquesActual = {};
 
 function poblarFechas() {
   const actual = $("fecha").value;
@@ -374,18 +380,21 @@ function render() {
   $("pnTitulo").textContent = grifo;
   $("pnFecha").textContent = "Stock al " + fmtFecha(fsel, true);
   ctxActual = { grifo, fecha: fsel };
+  tanquesActual = {};
 
   // Anillos: última fila de cada tanque
   FUELS.forEach(f => {
     const serie = serieTanque(datos, grifo, f).filter(r => r.Fecha <= fsel);
     const ult = serie[serie.length - 1];
     if (!ult) {
+      tanquesActual[f] = null;
       $("gal-" + f).textContent = "—"; $("pp-" + f).textContent = "— %"; $("cap-" + f).textContent = "";
       const b0 = $("st-" + f); b0.textContent = "Sin datos a esta fecha"; b0.className = "mt-2 pill badge-low";
       return;
     }
     const pct = ult.Stock_Fisico / ult.Capacidad_Maxima * 100;
     const st = estado(pct);
+    tanquesActual[f] = { capTxt: nf(ult.Capacidad_Maxima) + " gal" + (ult.Fecha !== fsel ? " · dato del " + fmtFecha(ult.Fecha) : ""), stock: ult.Stock_Fisico, pct, st };
     const C = 2 * Math.PI * 82;
     $("lq-" + f).style.transform = `translateY(${161 - pct / 100 * 132}px)`;
     $("w1-" + f).setAttribute("fill", COLORS[f]);
@@ -455,10 +464,108 @@ function aviso(msg) {
   clearTimeout(aviso.t); aviso.t = setTimeout(() => t.classList.add("hidden"), 2800);
 }
 
+/* ---- Imagen para compartir: se dibuja a mano en un canvas (no depende del navegador) ---- */
+const ESTADO_COL = { "Seguro": { bg: "#12351f", fg: "#86efac" }, "Bajo": { bg: "#3d2d0b", fg: "#fcd34d" }, "Crítico": { bg: "#431616", fg: "#fca5a5" } };
+
+function rr(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+function dibujarPanel(g, W, H) {
+  const F = "Arial, Helvetica, sans-serif";
+  rr(g, 0.5, 0.5, W - 1, H - 1, 16);
+  const bg = g.createRadialGradient(W / 2, 0, 0, W / 2, 0, W * 0.75);
+  bg.addColorStop(0, "#14213a"); bg.addColorStop(1, "#0b1322");
+  g.fillStyle = bg; g.fill(); g.strokeStyle = "#1e2b45"; g.lineWidth = 1; g.stroke();
+
+  g.textBaseline = "middle"; g.textAlign = "left";
+  g.fillStyle = "#e7ecf5"; g.font = `bold 24px ${F}`; g.fillText(ctxActual.grifo || "", 24, 38);
+  g.fillStyle = "#60a5fa"; g.font = `bold 15px ${F}`; g.fillText("Stock al " + fmtFecha(ctxActual.fecha, true), 24, 64);
+
+  // leyenda
+  let x = 24; const ly = 98; g.font = `14px ${F}`;
+  [["Diesel", COLORS.Diesel, 0], ["Regular", COLORS.Regular, 0], ["Premium", COLORS.Premium, 0],
+   ["Umbral 25% (Bajo)", "#fbbf24", 1], ["Umbral 10% (Crítico)", "#fb7185", 1]].forEach(([t, col, linea]) => {
+    g.fillStyle = col;
+    if (!linea) { g.beginPath(); g.arc(x + 5, ly, 5, 0, Math.PI * 2); g.fill(); x += 17; }
+    else { g.fillRect(x, ly - 1.5, 14, 3); x += 22; }
+    g.fillStyle = "#7f93b5"; g.fillText(t, x, ly); x += g.measureText(t).width + 24;
+  });
+
+  // tanques
+  FUELS.forEach((f, i) => {
+    const t = tanquesActual[f];
+    const cx = W * (2 * i + 1) / 6, ox = cx - 95, oy = 172;
+    const X = u => ox + u, Y = v => oy + v;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "#e7ecf5"; g.font = `bold 15px ${F}`; g.fillText("Tanque " + (i + 1), cx, 140);
+    g.fillStyle = "#7f93b5"; g.font = `12px ${F}`; g.fillText(t ? t.capTxt : "", cx, 160);
+
+    const pct = t ? Math.max(0, Math.min(100, t.pct)) : 0;
+    // aro exterior
+    g.lineWidth = 5; g.lineCap = "round";
+    g.strokeStyle = "#1a2740"; g.beginPath(); g.arc(X(95), Y(95), 82, 0, Math.PI * 2); g.stroke();
+    if (pct > 0) {
+      g.strokeStyle = COLORS[f]; g.beginPath();
+      g.arc(X(95), Y(95), 82, -Math.PI / 2, -Math.PI / 2 + pct / 100 * Math.PI * 2); g.stroke();
+    }
+    // tanque
+    g.lineCap = "butt";
+    g.fillStyle = "#0d1628"; g.strokeStyle = "#243452"; g.lineWidth = 2;
+    g.beginPath(); g.arc(X(95), Y(95), 66, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.save();
+    g.beginPath(); g.arc(X(95), Y(95), 64, 0, Math.PI * 2); g.clip();
+    g.strokeStyle = "rgba(148,163,184,.13)"; g.lineWidth = 0.6;
+    for (let k = 0; k <= 190; k += 10) {
+      g.beginPath(); g.moveTo(X(k), Y(0)); g.lineTo(X(k), Y(190)); g.stroke();
+      g.beginPath(); g.moveTo(X(0), Y(k)); g.lineTo(X(190), Y(k)); g.stroke();
+    }
+    if (pct > 0) {
+      const nivel = Y(161 - pct / 100 * 132);
+      const onda = (fase, amp, y0, alfa) => {
+        g.globalAlpha = alfa; g.fillStyle = COLORS[f]; g.beginPath(); g.moveTo(X(20), y0);
+        for (let u = 20; u <= 170; u += 2) g.lineTo(X(u), y0 + Math.sin((u + fase) / 50 * Math.PI * 2) * amp);
+        g.lineTo(X(170), Y(175)); g.lineTo(X(20), Y(175)); g.closePath(); g.fill();
+      };
+      onda(14, 4, nivel - 3, 0.45);
+      onda(0, 3.5, nivel, 0.92);
+      g.globalAlpha = 1;
+    }
+    g.restore();
+    // umbrales
+    g.lineWidth = 1.5; g.lineCap = "round";
+    [[128, "#fbbf24", 80, 110], [131, "#fbbf24", 84, 106], [147.8, "#fb7185", 80, 110], [150.8, "#fb7185", 84, 106]].forEach(([v, col, a, b]) => {
+      g.strokeStyle = col; g.beginPath(); g.moveTo(X(a), Y(v)); g.lineTo(X(b), Y(v)); g.stroke();
+    });
+    // píldora de porcentaje
+    rr(g, X(68), Y(83), 54, 24, 9); g.fillStyle = "rgba(11,19,34,.85)"; g.fill(); g.strokeStyle = "#2a3b5c"; g.lineWidth = 1; g.stroke();
+    g.fillStyle = "#e7ecf5"; g.font = `bold 13px ${F}`; g.fillText(t ? Math.round(pct) + " %" : "— %", cx, Y(95));
+
+    // textos inferiores
+    g.fillStyle = "#e7ecf5"; g.font = `bold 22px ${F}`; g.fillText(t ? nf(t.stock) : "—", cx, 384);
+    g.fillStyle = "#7f93b5"; g.font = `12px ${F}`; g.fillText("Galones", cx, 403);
+    g.fillStyle = COLORS[f]; g.font = `bold 14px ${F}`; g.fillText(f, cx, 423);
+
+    // tarjeta de estado: texto centrado en el recuadro
+    const etq = t ? t.st.txt + " · " + t.pct.toFixed(1) + "% lleno" : "Sin datos a esta fecha";
+    const col = ESTADO_COL[t ? t.st.txt : "Bajo"];
+    g.font = `bold 12px ${F}`;
+    const bw = g.measureText(etq).width + 28, by = 440, bh = 30;
+    rr(g, cx - bw / 2, by, bw, bh, 12); g.fillStyle = col.bg; g.fill();
+    g.fillStyle = col.fg; g.fillText(etq, cx, by + bh / 2);
+  });
+}
+
 async function generarImagen() {
-  if (typeof html2canvas === "undefined") throw new Error("No se pudo cargar el generador de imágenes. Revisa tu conexión.");
-  const canvas = await html2canvas($("panel"), { backgroundColor: "#0b1322", scale: 2, useCORS: true, logging: false });
-  const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+  const W = 1100, H = 500, S = 2;
+  const c = document.createElement("canvas");
+  c.width = W * S; c.height = H * S;
+  const g = c.getContext("2d");
+  g.scale(S, S);
+  dibujarPanel(g, W, H);
+  const blob = await new Promise(r => c.toBlob(r, "image/png"));
   const nombre = ("stock_" + ctxActual.grifo + "_" + ctxActual.fecha).replace(/[^\w-]+/g, "_") + ".png";
   return { blob, nombre };
 }

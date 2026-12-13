@@ -53,6 +53,9 @@
   @keyframes wave{to{transform:translateX(-50px)}}
   .panel.paused .wv1,.panel.paused .wv2{animation-play-state:paused}
   .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+  .pill{display:inline-block;height:30px;line-height:30px;padding:0 14px;border-radius:.75rem;font-size:.75rem;font-weight:600;white-space:nowrap;text-align:center}
+  .leg span{display:inline-flex;align-items:center;line-height:1.2}
+  .leg .dot{margin-right:6px;flex:none}
 </style>
 </head>
 <body>
@@ -98,7 +101,7 @@
       </div>
     </div>
     <div class="flex items-center justify-between gap-3 mb-4">
-      <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm" style="color:var(--tp-sub)">
+      <div class="leg flex flex-wrap gap-x-5 gap-y-1 text-sm" style="color:var(--tp-sub)">
         <span><i class="dot" style="background:#f59e0b"></i>Diesel</span>
         <span><i class="dot" style="background:#3b82f6"></i>Regular</span>
         <span><i class="dot" style="background:#10b981"></i>Premium</span>
@@ -289,7 +292,7 @@ function buildTankCards() {
   const C = 2 * Math.PI * 82;
   const wave = "M0,0 Q12.5,-6 25,0 T50,0 T75,0 T100,0 T125,0 T150,0 T175,0 T200,0 T225,0 T250,0 V150 H0 Z";
   $("tanques").innerHTML = FUELS.map((f, i) => `
-    <article class="flex flex-col items-center text-center">
+    <article class="flex flex-col items-center text-center pb-2">
       <div class="font-semibold text-sm">Tanque ${i + 1}</div>
       <div id="cap-${f}" class="text-xs mb-1" style="color:var(--tp-sub)"></div>
       <svg viewBox="0 0 190 190" class="w-44 h-44 sm:w-48 sm:h-48" role="img" aria-label="Tanque de ${f}">
@@ -317,7 +320,7 @@ function buildTankCards() {
       <div id="gal-${f}" class="text-xl font-bold leading-tight mt-1">0</div>
       <div class="text-xs" style="color:var(--tp-sub)">Galones</div>
       <div class="text-sm font-semibold" style="color:${COLORS[f]}">${f}</div>
-      <div id="st-${f}" class="mt-2 rounded-xl px-3 py-1.5 text-xs font-semibold"></div>
+      <div id="st-${f}" class="mt-2 pill"></div>
     </article>`).join("");
 
   $("play").onclick = () => {
@@ -378,7 +381,7 @@ function render() {
     const ult = serie[serie.length - 1];
     if (!ult) {
       $("gal-" + f).textContent = "—"; $("pp-" + f).textContent = "— %"; $("cap-" + f).textContent = "";
-      const b0 = $("st-" + f); b0.textContent = "Sin datos a esta fecha"; b0.className = "mt-2 rounded-xl px-3 py-1.5 text-xs font-semibold badge-low";
+      const b0 = $("st-" + f); b0.textContent = "Sin datos a esta fecha"; b0.className = "mt-2 pill badge-low";
       return;
     }
     const pct = ult.Stock_Fisico / ult.Capacidad_Maxima * 100;
@@ -395,7 +398,7 @@ function render() {
     $("cap-" + f).textContent = nf(ult.Capacidad_Maxima) + " gal" + (ult.Fecha !== fsel ? " · dato del " + fmtFecha(ult.Fecha) : "");
     const b = $("st-" + f);
     b.textContent = st.txt + " · " + pct.toFixed(1) + "% lleno";
-    b.className = "mt-2 rounded-xl px-3 py-1.5 text-xs font-semibold " + st.cls;
+    b.className = "mt-2 pill " + st.cls;
   });
 
   // Línea de ventas (variación de stock)

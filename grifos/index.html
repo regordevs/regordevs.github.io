@@ -91,7 +91,11 @@
         <div id="pnTitulo" class="text-lg sm:text-xl font-bold"></div>
         <div id="pnFecha" class="text-sm font-medium" style="color:#60a5fa"></div>
       </div>
-      <button id="dl" data-html2canvas-ignore class="shrink-0 btn px-3 py-2 text-xs font-semibold">Descargar imagen</button>
+      <div data-html2canvas-ignore class="shrink-0 flex flex-wrap justify-end gap-2">
+        <button id="dl" class="btn px-3 py-2 text-xs font-semibold">Descargar imagen</button>
+        <button id="cp" class="px-3 py-2 text-xs font-semibold" style="background:#1a2740;color:var(--tp-text);border-radius:.6rem">Copiar</button>
+        <button id="sh" class="hidden px-3 py-2 text-xs font-semibold" style="background:#1a2740;color:var(--tp-text);border-radius:.6rem">Compartir</button>
+      </div>
     </div>
     <div class="flex items-center justify-between gap-3 mb-4">
       <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm" style="color:var(--tp-sub)">
@@ -115,6 +119,8 @@
     <div class="relative" style="height:320px"><canvas id="lineChart"></canvas></div>
   </section>
 </div>
+
+<div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 px-4 py-2 rounded-full text-sm font-medium" style="bottom:calc(1.5rem + env(safe-area-inset-bottom,0px));background:#0b1322;color:#e7ecf5;border:1px solid #25314a;z-index:50"></div>
 
 <script>
 /* ================================================================
@@ -440,30 +446,54 @@ async function sincronizar() {
   }
 }
 
-async function descargarImagen() {
-  const btn = $("dl");
-  btn.disabled = true; btn.textContent = "Generando...";
-  try {
-    if (typeof html2canvas === "undefined") throw new Error("No se pudo cargar el generador de imágenes. Revisa tu conexión.");
-    const canvas = await html2canvas($("panel"), { backgroundColor: "#0b1322", scale: 2, useCORS: true, logging: false });
-    const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
-    const nombre = ("stock_" + ctxActual.grifo + "_" + ctxActual.fecha).replace(/[^\w-]+/g, "_") + ".png";
-    const file = new File([blob], nombre, { type: "image/png" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {       // celular: abre WhatsApp, etc.
-      try { await navigator.share({ files: [file], title: ctxActual.grifo }); return; }
-      catch (e) { if (e.name === "AbortError") return; }
-    }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = nombre;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  } catch (e) {
-    banner(e.message || "No se pudo generar la imagen.", "err");
-  } finally {
-    btn.disabled = false; btn.textContent = "Descargar imagen";
-  }
+function aviso(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(aviso.t); aviso.t = setTimeout(() => t.classList.add("hidden"), 2800);
 }
-$("dl").addEventListener("click", descargarImagen);
+
+async function generarImagen() {
+  if (typeof html2canvas === "undefined") throw new Error("No se pudo cargar el generador de imágenes. Revisa tu conexión.");
+  const canvas = await html2canvas($("panel"), { backgroundColor: "#0b1322", scale: 2, useCORS: true, logging: false });
+  const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+  const nombre = ("stock_" + ctxActual.grifo + "_" + ctxActual.fecha).replace(/[^\w-]+/g, "_") + ".png";
+  return { blob, nombre };
+}
+
+async function accion(btn, fn) {
+  const etiqueta = btn.textContent;
+  btn.disabled = true; btn.textContent = "Generando...";
+  try { await fn(); }
+  catch (e) { banner(e.message || "No se pudo generar la imagen.", "err"); }
+  finally { btn.disabled = false; btn.textContent = etiqueta; }
+}
+
+// Descarga directa del PNG (sin ventanas de compartir)
+$("dl").addEventListener("click", () => accion($("dl"), async () => {
+  const { blob, nombre } = await generarImagen();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  aviso("Imagen descargada: " + nombre);
+}));
+
+// Copia la imagen al portapapeles para pegarla con Ctrl+V (WhatsApp Web, correo, Word...)
+$("cp").addEventListener("click", () => accion($("cp"), async () => {
+  if (!(navigator.clipboard && window.ClipboardItem)) throw new Error("Tu navegador no permite copiar imágenes. Usa Descargar imagen.");
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": generarImagen().then(r => r.blob) })]);
+  aviso("Imagen copiada. Pégala con Ctrl+V");
+}));
+
+// Compartir: solo en celulares
+if (window.matchMedia("(pointer:coarse)").matches && navigator.canShare) $("sh").classList.remove("hidden");
+$("sh").addEventListener("click", () => accion($("sh"), async () => {
+  const { blob, nombre } = await generarImagen();
+  const file = new File([blob], nombre, { type: "image/png" });
+  if (!navigator.canShare({ files: [file] })) throw new Error("Tu navegador no permite compartir imágenes. Usa Descargar imagen.");
+  try { await navigator.share({ files: [file], title: ctxActual.grifo }); }
+  catch (e) { if (e.name !== "AbortError") throw e; }
+}));
 
 $("sync").addEventListener("click", () => sincronizar());
 

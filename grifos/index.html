@@ -7,6 +7,7 @@
 <meta name="claude:search" content="Panel de monitoreo de una red de 4 grifos (estaciones de servicio). Muestra tanques de Diesel, Regular y Premium con gráficos de anillo, alertas de nivel y un gráfico de líneas con las ventas de los últimos 7 días calculadas por variación de stock. Incluye selector de grifo y botón para simular la sincronización con un Excel en OneDrive. También conocido como dashboard de combustible o control de inventario de tanques.">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <style>
   :root{
     box-sizing:border-box;
@@ -59,9 +60,15 @@
 
   <!-- Cabecera: filtro (izquierda) y botón de sincronización (derecha) -->
   <header class="flex flex-wrap items-end justify-between gap-3 mb-6">
-    <div>
-      <label for="grifo" class="block text-xs font-medium muted mb-1">Estación</label>
-      <select id="grifo" class="ctl px-3 py-2 text-sm font-medium min-w-[210px]"></select>
+    <div class="flex flex-wrap items-end gap-3">
+      <div>
+        <label for="grifo" class="block text-xs font-medium muted mb-1">Estación</label>
+        <select id="grifo" class="ctl px-3 py-2 text-sm font-medium min-w-[190px]"></select>
+      </div>
+      <div>
+        <label for="fecha" class="block text-xs font-medium muted mb-1">Fecha del stock</label>
+        <select id="fecha" class="ctl px-3 py-2 text-sm font-medium min-w-[190px]"></select>
+      </div>
     </div>
     <div class="text-right">
       <button id="sync" class="btn px-4 py-2 text-sm font-semibold inline-flex items-center gap-2">Actualizar Stock</button>
@@ -72,12 +79,20 @@
   <div id="banner" class="hidden mb-4 rounded-xl px-4 py-3 text-sm font-medium badge-low"></div>
 
   <div class="mb-4">
-    <h1 id="titulo" class="text-xl sm:text-2xl font-bold"></h1>
+    <h1 id="titulo" class="hidden"></h1>
+    <p id="subtitulo" class="hidden"></p>
     <p class="text-sm muted">Monitoreo de tanques y análisis de ventas por variación de stock</p>
   </div>
 
   <!-- Tanques -->
   <section id="panel" class="panel p-4 sm:p-5 mb-6">
+    <div class="flex items-start justify-between gap-3 mb-4">
+      <div>
+        <div id="pnTitulo" class="text-lg sm:text-xl font-bold"></div>
+        <div id="pnFecha" class="text-sm font-medium" style="color:#60a5fa"></div>
+      </div>
+      <button id="dl" data-html2canvas-ignore class="shrink-0 btn px-3 py-2 text-xs font-semibold">Descargar imagen</button>
+    </div>
     <div class="flex items-center justify-between gap-3 mb-4">
       <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm" style="color:var(--tp-sub)">
         <span><i class="dot" style="background:#f59e0b"></i>Diesel</span>
@@ -86,7 +101,7 @@
         <span><i class="dot" style="background:#fbbf24;border-radius:2px;height:3px;width:14px;vertical-align:middle"></i>Umbral 25% (Bajo)</span>
         <span><i class="dot" style="background:#fb7185;border-radius:2px;height:3px;width:14px;vertical-align:middle"></i>Umbral 10% (Crítico)</span>
       </div>
-      <button id="play" aria-label="Pausar animación" class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs" style="background:#1a2740;color:var(--tp-text)">❚❚</button>
+      <button id="play" data-html2canvas-ignore aria-label="Pausar animación" class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs" style="background:#1a2740;color:var(--tp-text)">❚❚</button>
     </div>
     <div id="tanques" class="grid grid-cols-1 sm:grid-cols-3 gap-6 py-2"></div>
   </section>
@@ -94,7 +109,7 @@
   <!-- Ventas -->
   <section class="card p-4 sm:p-5">
     <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-      <h2 class="font-semibold">Ventas diarias (últimos 7 días)</h2>
+      <h2 id="ttlVentas" class="font-semibold">Ventas diarias (últimos 7 días)</h2>
       <span class="text-xs muted">Ventas = Stock de ayer + Compras de hoy (cisterna) − Stock de hoy</span>
     </div>
     <div class="relative" style="height:320px"><canvas id="lineChart"></canvas></div>
@@ -129,10 +144,10 @@ const EXCEL_ROWS = (function () {
       let stock = Math.round(cap * g.final[ti]);
       const serie = [];
       let compras = 0;
-      for (let i = DAYS - 1; i >= 0; i--) {      // se construye hacia atrás desde el stock de hoy
+      for (let i = 0; i < DAYS; i++) {      // se construye hacia atrás desde el stock de hoy
         const d = new Date(hoy); d.setDate(hoy.getDate() - i);
         serie.unshift({ d, stock, compras });
-        if (i === 0) break;
+        if (i === DAYS - 1) break;
         const ventas = Math.round(cap * base[ti] * (0.75 + rnd() * 0.5) / 10) * 10;
         let c = 0;
         let ayer = stock + ventas;
@@ -291,7 +306,7 @@ function buildTankCards() {
           <line x1="80" x2="110" y1="147.8" y2="147.8" stroke="#fb7185"/><line x1="84" x2="106" y1="150.8" y2="150.8" stroke="#fb7185"/>
         </g>
         <rect x="68" y="83" width="54" height="24" rx="9" fill="#0b1322" fill-opacity=".85" stroke="#2a3b5c"/>
-        <text id="pp-${f}" x="95" y="99.5" text-anchor="middle" font-size="13" font-weight="700" fill="#e7ecf5">0 %</text>
+        <text id="pp-${f}" font-family="Arial,Helvetica,sans-serif" x="95" y="99.5" text-anchor="middle" font-size="13" font-weight="700" fill="#e7ecf5">0 %</text>
       </svg>
       <div id="gal-${f}" class="text-xl font-bold leading-tight mt-1">0</div>
       <div class="text-xs" style="color:var(--tp-sub)">Galones</div>
@@ -328,14 +343,38 @@ function buildLine() {
   });
 }
 
+const fmtFecha = (f, largo) => new Date(f + "T12:00:00").toLocaleDateString("es-PE",
+  largo ? { weekday: "long", day: "numeric", month: "long", year: "numeric" }
+        : { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
+
+let ctxActual = {};
+
+function poblarFechas() {
+  const actual = $("fecha").value;
+  const fs = [...new Set(datos.map(r => r.Fecha))].sort().reverse();
+  $("fecha").innerHTML = '<option value="">Último disponible</option>' + fs.map(f => `<option value="${f}">${fmtFecha(f)}</option>`).join("");
+  if (fs.includes(actual)) $("fecha").value = actual;
+}
+
 function render() {
   const grifo = $("grifo").value;
   $("titulo").textContent = grifo;
+  const maxF = datos.filter(r => r.Grifo === grifo).map(r => r.Fecha).sort().pop();
+  const fsel = $("fecha").value || maxF;
+  $("subtitulo").textContent = "Stock al " + fmtFecha(fsel, true);
+  $("pnTitulo").textContent = grifo;
+  $("pnFecha").textContent = "Stock al " + fmtFecha(fsel, true);
+  ctxActual = { grifo, fecha: fsel };
 
   // Anillos: última fila de cada tanque
   FUELS.forEach(f => {
-    const serie = serieTanque(datos, grifo, f);
+    const serie = serieTanque(datos, grifo, f).filter(r => r.Fecha <= fsel);
     const ult = serie[serie.length - 1];
+    if (!ult) {
+      $("gal-" + f).textContent = "—"; $("pp-" + f).textContent = "— %"; $("cap-" + f).textContent = "";
+      const b0 = $("st-" + f); b0.textContent = "Sin datos a esta fecha"; b0.className = "mt-2 rounded-xl px-3 py-1.5 text-xs font-semibold badge-low";
+      return;
+    }
     const pct = ult.Stock_Fisico / ult.Capacidad_Maxima * 100;
     const st = estado(pct);
     const C = 2 * Math.PI * 82;
@@ -347,14 +386,15 @@ function render() {
     arc.style.strokeDasharray = `${pct / 100 * C} ${C}`;
     $("pp-" + f).textContent = Math.round(pct) + " %";
     $("gal-" + f).textContent = nf(ult.Stock_Fisico);
-    $("cap-" + f).textContent = nf(ult.Capacidad_Maxima) + " gal";
+    $("cap-" + f).textContent = nf(ult.Capacidad_Maxima) + " gal" + (ult.Fecha !== fsel ? " · dato del " + fmtFecha(ult.Fecha) : "");
     const b = $("st-" + f);
     b.textContent = st.txt + " · " + pct.toFixed(1) + "% lleno";
     b.className = "mt-2 rounded-xl px-3 py-1.5 text-xs font-semibold " + st.cls;
   });
 
   // Línea de ventas (variación de stock)
-  const ventas = FUELS.map(f => calcularVentas(serieTanque(datos, grifo, f)));
+  const ventas = FUELS.map(f => calcularVentas(serieTanque(datos, grifo, f).filter(r => r.Fecha <= fsel)));
+  $("ttlVentas").textContent = "Ventas diarias (7 días hasta el " + fmtFecha(fsel) + ")";
   lineChart.data.labels = ventas[0].map(v => v.fecha.slice(8, 10) + "/" + v.fecha.slice(5, 7));
   ventas.forEach((v, i) => lineChart.data.datasets[i].data = v.map(x => x.ventas));
   lineChart.update();
@@ -388,6 +428,7 @@ async function sincronizar() {
   try {
     datos = await fetchDatos();
     poblarGrifos();
+    poblarFechas();
     render();                            // procesa la última fila de cada tanque y redibuja
     banner(configurado ? "" : "Modo demostración: pega el enlace CSV de Google Sheets en CONFIG.CSV_URL.");
     stamp();
@@ -399,9 +440,35 @@ async function sincronizar() {
   }
 }
 
+async function descargarImagen() {
+  const btn = $("dl");
+  btn.disabled = true; btn.textContent = "Generando...";
+  try {
+    if (typeof html2canvas === "undefined") throw new Error("No se pudo cargar el generador de imágenes. Revisa tu conexión.");
+    const canvas = await html2canvas($("panel"), { backgroundColor: "#0b1322", scale: 2, useCORS: true, logging: false });
+    const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+    const nombre = ("stock_" + ctxActual.grifo + "_" + ctxActual.fecha).replace(/[^\w-]+/g, "_") + ".png";
+    const file = new File([blob], nombre, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {       // celular: abre WhatsApp, etc.
+      try { await navigator.share({ files: [file], title: ctxActual.grifo }); return; }
+      catch (e) { if (e.name === "AbortError") return; }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = nombre;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) {
+    banner(e.message || "No se pudo generar la imagen.", "err");
+  } finally {
+    btn.disabled = false; btn.textContent = "Descargar imagen";
+  }
+}
+$("dl").addEventListener("click", descargarImagen);
+
 $("sync").addEventListener("click", () => sincronizar());
 
 $("grifo").addEventListener("change", render);
+$("fecha").addEventListener("change", render);
 
 // Redibuja colores si cambia el tema claro/oscuro del sistema
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
@@ -418,6 +485,7 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () 
 buildTankCards();
 buildLine();
 poblarGrifos();
+poblarFechas();
 render();
 if (!configurado) {
   banner("Modo demostración: pega el enlace CSV de Google Sheets en CONFIG.CSV_URL.");

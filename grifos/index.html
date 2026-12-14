@@ -79,7 +79,10 @@
       </div>
     </div>
     <div class="text-right">
-      <button id="sync" class="btn px-4 py-2 text-sm font-semibold inline-flex items-center gap-2">Actualizar Stock</button>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button id="cpRed" class="ctl px-4 py-2 text-sm font-semibold">Copiar cuadro</button>
+        <button id="sync" class="btn px-4 py-2 text-sm font-semibold inline-flex items-center gap-2">Actualizar Stock</button>
+      </div>
       <div id="lastSync" class="text-xs muted mt-1"></div>
     </div>
   </header>
@@ -107,7 +110,7 @@
     </div>
     <div class="flex items-center justify-between gap-3 mb-4">
       <div class="leg flex flex-wrap gap-x-5 gap-y-1 text-sm" style="color:var(--tp-sub)">
-        <span><i class="dot" style="background:#f59e0b"></i>Diesel</span>
+        <span><i class="dot" style="background:#f59e0b"></i>Diésel</span>
         <span><i class="dot" style="background:#3b82f6"></i>Regular</span>
         <span><i class="dot" style="background:#10b981"></i>Premium</span>
         <span><i class="dot" style="background:#fbbf24;border-radius:2px;height:3px;width:14px;vertical-align:middle"></i>Umbral 25% (Bajo)</span>
@@ -115,7 +118,7 @@
       </div>
       <button id="play" aria-label="Pausar animación" class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs" style="background:#1a2740;color:var(--tp-text)">❚❚</button>
     </div>
-    <div id="tanques" class="grid grid-cols-1 sm:grid-cols-3 gap-6 py-2"></div>
+    <div id="tanques" class="flex flex-wrap justify-center gap-x-10 gap-y-8 py-2"></div>
   </section>
 
   <!-- Ventas -->
@@ -137,11 +140,11 @@
    (Se genera una vez con datos de ejemplo; en producción vendría de la API de Microsoft Graph.)
    ================================================================ */
 const EXCEL_ROWS = (function () {
-  const grifos = [
-    { nombre: "Grifo Central",     caps: [10000, 8000, 5000], final: [0.62, 0.38, 0.71] },
-    { nombre: "Grifo Norte",       caps: [12000, 9000, 6000], final: [0.08, 0.22, 0.45] },
-    { nombre: "Grifo Sur",         caps: [8000, 8000, 4000],  final: [0.34, 0.06, 0.18] },
-    { nombre: "Grifo Aeropuerto",  caps: [15000, 10000, 7000],final: [0.81, 0.55, 0.09] }
+  const grifos = [   // caps: [Diesel, Regular, Premium]; null = el grifo no tiene ese tanque
+    { nombre: "Base",     caps: [6000, null, null],   final: [0.45, 0, 0] },
+    { nombre: "Pisco",    caps: [4000, 2000, 2000],   final: [0.62, 0.38, 0.20] },
+    { nombre: "Chancay",  caps: [6000, 2000, 1500],   final: [0.08, 0.55, 0.71] },
+    { nombre: "Chimbote", caps: [3000, 1500, 1000],   final: [0.34, 0.30, 0.22] }
   ];
   const fuels = ["Diesel", "Regular", "Premium"];
   const base = [0.085, 0.10, 0.06];            // venta diaria aprox. como fracción de la capacidad
@@ -155,6 +158,7 @@ const EXCEL_ROWS = (function () {
   grifos.forEach((g, gi) => {
     fuels.forEach((f, ti) => {
       const cap = g.caps[ti];
+      if (!cap) return;
       let stock = Math.round(cap * g.final[ti]);
       const serie = [];
       let compras = 0;
@@ -185,6 +189,7 @@ const EXCEL_ROWS = (function () {
    2) LÓGICA DE NEGOCIO
    ================================================================ */
 const COLORS = { Diesel: "#f59e0b", Regular: "#3b82f6", Premium: "#10b981" };
+const NOM = { Diesel: "Diésel", Regular: "Regular", Premium: "Premium" };
 const FUELS = ["Diesel", "Regular", "Premium"];
 const $ = id => document.getElementById(id);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -201,6 +206,7 @@ const CONFIG = {
 };
 const REQUIRED = ["Grifo", "Fecha", "ID_Tanque", "Combustible", "Capacidad_Maxima", "Stock_Fisico", "Compras_Recibidas"];
 const configurado = !CONFIG.CSV_URL.startsWith("PEGA");
+let avisoDatos = "";
 
 function parseCSV(t) {
   const rows = []; let row = [], cur = "", q = false;
@@ -233,6 +239,11 @@ function fechaISO(v) {                              // acepta 2026-12-12 · 12/1
   return x;
 }
 
+const canonComb = v => {
+  const x = String(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  return x.startsWith("die") ? "Diesel" : x.startsWith("reg") ? "Regular" : x.startsWith("pre") ? "Premium" : String(v).trim();
+};
+
 function filasDesdeCSV(texto) {
   if (/^\s*</.test(texto)) throw new Error('El enlace no es un CSV. Al publicar elige "Valores separados por comas".');
   const t = parseCSV(texto);
@@ -241,15 +252,19 @@ function filasDesdeCSV(texto) {
   const faltan = REQUIRED.filter(c => !h.includes(c));
   if (faltan.length) throw new Error("Faltan columnas: " + faltan.join(", "));
   const ix = Object.fromEntries(REQUIRED.map(c => [c, h.indexOf(c)]));
-  return t.slice(1).filter(r => (r[ix.Grifo] || "").trim() && (r[ix.Combustible] || "").trim()).map(r => ({
+  const filas = t.slice(1).filter(r => (r[ix.Grifo] || "").trim() && (r[ix.Combustible] || "").trim()).map(r => ({
     Grifo: r[ix.Grifo].trim(),
     Fecha: fechaISO(r[ix.Fecha]),
     ID_Tanque: (r[ix.ID_Tanque] || "").trim(),
-    Combustible: r[ix.Combustible].trim(),
+    Combustible: canonComb(r[ix.Combustible]),
     Capacidad_Maxima: num(r[ix.Capacidad_Maxima]),
     Stock_Fisico: num(r[ix.Stock_Fisico]),
     Compras_Recibidas: num(r[ix.Compras_Recibidas])
   }));
+  // Filas sin capacidad: el Grifo o el Combustible no coincide con la hoja Capacidades
+  const sinCap = filas.filter(r => !(r.Capacidad_Maxima > 0));
+  avisoDatos = sinCap.length ? sinCap.length + " fila(s) sin capacidad no se muestran. Revisa que Grifo y Combustible coincidan con la hoja Capacidades." : "";
+  return filas.filter(r => r.Capacidad_Maxima > 0);
 }
 
 async function fetchDatos() {
@@ -297,8 +312,8 @@ function buildTankCards() {
   const C = 2 * Math.PI * 82;
   const wave = "M0,0 Q12.5,-6 25,0 T50,0 T75,0 T100,0 T125,0 T150,0 T175,0 T200,0 T225,0 T250,0 V150 H0 Z";
   $("tanques").innerHTML = FUELS.map((f, i) => `
-    <article class="flex flex-col items-center text-center pb-2">
-      <div class="font-semibold text-sm">Tanque ${i + 1}</div>
+    <article id="tk-${f}" class="flex flex-col items-center text-center pb-2" style="flex:1 1 200px;max-width:300px">
+      <div id="tn-${f}" class="font-semibold text-sm">Tanque ${i + 1}</div>
       <div id="cap-${f}" class="text-xs mb-1" style="color:var(--tp-sub)"></div>
       <svg viewBox="0 0 190 190" class="w-44 h-44 sm:w-48 sm:h-48" role="img" aria-label="Tanque de ${f}">
         <defs>
@@ -324,7 +339,7 @@ function buildTankCards() {
       </svg>
       <div id="gal-${f}" class="text-xl font-bold leading-tight mt-1">0</div>
       <div class="text-xs" style="color:var(--tp-sub)">Galones</div>
-      <div class="text-sm font-semibold" style="color:${COLORS[f]}">${f}</div>
+      <div class="text-sm font-semibold" style="color:${COLORS[f]}">${NOM[f]}</div>
       <div id="st-${f}" class="mt-2 pill"></div>
     </article>`).join("");
 
@@ -339,13 +354,13 @@ function buildLine() {
   lineChart = new Chart($("lineChart"), {
     type: "line",
     data: { labels: [], datasets: FUELS.map(f => ({
-      label: f, data: [], borderColor: COLORS[f], backgroundColor: COLORS[f] + "22",
+      label: NOM[f], data: [], borderColor: COLORS[f], backgroundColor: COLORS[f] + "22",
       tension: .35, borderWidth: 2.5, pointRadius: 3.5, pointHoverRadius: 6
     })) },
     options: {
       responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
       plugins: {
-        legend: { position: "bottom", labels: { usePointStyle: true, color: css("--text") } },
+        legend: { position: "bottom", labels: { usePointStyle: true, color: css("--text"), filter: (it, d) => d.datasets[it.datasetIndex].tiene !== false } },
         tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${nf(c.parsed.y)} gal` } }
       },
       scales: {
@@ -382,8 +397,12 @@ function render() {
   ctxActual = { grifo, fecha: fsel };
   tanquesActual = {};
 
-  // Anillos: última fila de cada tanque
+  // Solo los tanques que existen en este grifo
+  const activos = FUELS.filter(f => datos.some(r => r.Grifo === grifo && r.Combustible === f));
   FUELS.forEach(f => {
+    $("tk-" + f).style.display = activos.includes(f) ? "" : "none";
+    if (!activos.includes(f)) return;
+    $("tn-" + f).textContent = "Tanque " + (activos.indexOf(f) + 1);
     const serie = serieTanque(datos, grifo, f).filter(r => r.Fecha <= fsel);
     const ult = serie[serie.length - 1];
     if (!ult) {
@@ -413,8 +432,12 @@ function render() {
   // Línea de ventas (variación de stock)
   const ventas = FUELS.map(f => calcularVentas(serieTanque(datos, grifo, f).filter(r => r.Fecha <= fsel)));
   $("ttlVentas").textContent = "Ventas diarias (7 días hasta el " + fmtFecha(fsel) + ")";
-  lineChart.data.labels = ventas[0].map(v => v.fecha.slice(8, 10) + "/" + v.fecha.slice(5, 7));
-  ventas.forEach((v, i) => lineChart.data.datasets[i].data = v.map(x => x.ventas));
+  const refV = ventas.find(v => v.length) || [];
+  lineChart.data.labels = refV.map(v => v.fecha.slice(8, 10) + "/" + v.fecha.slice(5, 7));
+  ventas.forEach((v, i) => {
+    const ds = lineChart.data.datasets[i], on = activos.includes(FUELS[i]);
+    ds.data = v.map(x => x.ventas); ds.tiene = on; ds.hidden = !on;
+  });
   lineChart.update();
 }
 
@@ -448,7 +471,7 @@ async function sincronizar() {
     poblarGrifos();
     poblarFechas();
     render();                            // procesa la última fila de cada tanque y redibuja
-    banner(configurado ? "" : "Modo demostración: pega el enlace CSV de Google Sheets en CONFIG.CSV_URL.");
+    banner(configurado ? avisoDatos : "Modo demostración: pega el enlace CSV de Google Sheets en CONFIG.CSV_URL.");
     stamp();
   } catch (e) {
     banner(e.message || "No se pudo sincronizar.", "err");
@@ -486,7 +509,7 @@ function dibujarPanel(g, W, H) {
 
   // leyenda
   let x = 24; const ly = 98; g.font = `14px ${F}`;
-  [["Diesel", COLORS.Diesel, 0], ["Regular", COLORS.Regular, 0], ["Premium", COLORS.Premium, 0],
+  [...FUELS.filter(f => f in tanquesActual).map(f => [NOM[f], COLORS[f], 0]),
    ["Umbral 25% (Bajo)", "#fbbf24", 1], ["Umbral 10% (Crítico)", "#fb7185", 1]].forEach(([t, col, linea]) => {
     g.fillStyle = col;
     if (!linea) { g.beginPath(); g.arc(x + 5, ly, 5, 0, Math.PI * 2); g.fill(); x += 17; }
@@ -495,9 +518,10 @@ function dibujarPanel(g, W, H) {
   });
 
   // tanques
-  FUELS.forEach((f, i) => {
+  const act = FUELS.filter(f => f in tanquesActual);
+  act.forEach((f, i) => {
     const t = tanquesActual[f];
-    const cx = W * (2 * i + 1) / 6, ox = cx - 95, oy = 172;
+    const cx = W * (2 * i + 1) / (2 * act.length), ox = cx - 95, oy = 172;
     const X = u => ox + u, Y = v => oy + v;
     g.textAlign = "center"; g.textBaseline = "middle";
     g.fillStyle = "#e7ecf5"; g.font = `bold 15px ${F}`; g.fillText("Tanque " + (i + 1), cx, 140);
@@ -546,7 +570,7 @@ function dibujarPanel(g, W, H) {
     // textos inferiores
     g.fillStyle = "#e7ecf5"; g.font = `bold 22px ${F}`; g.fillText(t ? nf(t.stock) : "—", cx, 384);
     g.fillStyle = "#7f93b5"; g.font = `12px ${F}`; g.fillText("Galones", cx, 403);
-    g.fillStyle = COLORS[f]; g.font = `bold 14px ${F}`; g.fillText(f, cx, 423);
+    g.fillStyle = COLORS[f]; g.font = `bold 14px ${F}`; g.fillText(NOM[f], cx, 423);
 
     // tarjeta de estado: texto centrado en el recuadro
     const etq = t ? t.st.txt + " · " + t.pct.toFixed(1) + "% lleno" : "Sin datos a esta fecha";
@@ -559,7 +583,8 @@ function dibujarPanel(g, W, H) {
 }
 
 async function generarImagen() {
-  const W = 1100, H = 500, S = 2;
+  const n = Math.max(1, Object.keys(tanquesActual).length);
+  const W = n === 1 ? 560 : n === 2 ? 820 : 1100, H = 500, S = 2;   // el ancho se ajusta a la cantidad de tanques
   const c = document.createElement("canvas");
   c.width = W * S; c.height = H * S;
   const g = c.getContext("2d");
@@ -603,6 +628,109 @@ $("sh").addEventListener("click", () => accion($("sh"), async () => {
   if (!navigator.canShare({ files: [file] })) throw new Error("Tu navegador no permite compartir imágenes. Usa Descargar imagen.");
   try { await navigator.share({ files: [file], title: ctxActual.grifo }); }
   catch (e) { if (e.name !== "AbortError") throw e; }
+}));
+
+/* ---------- Tabla de stock de toda la red ---------- */
+const TXT_ESTADO = { "Seguro": "#15803d", "Bajo": "#b45309", "Crítico": "#b91c1c" };
+const TINT_ESTADO = { "Seguro": "", "Bajo": "#fef3c7", "Crítico": "#fee2e2" };
+const HEAD_COL = { Diesel: "#b08c36", Regular: "#4f7fa0", Premium: "#4f8a73" };
+
+function matrizRed() {
+  const maxF = datos.map(r => r.Fecha).sort().pop();
+  const fsel = $("fecha").value || maxF;
+  const nombres = [...new Set(datos.map(r => r.Grifo))].sort();
+  const filas = nombres.map(n => {
+    const celdas = {}; let ts = 0, tc = 0;
+    FUELS.forEach(f => {
+      const ser = serieTanque(datos, n, f).filter(r => r.Fecha <= fsel), u = ser[ser.length - 1];
+      celdas[f] = u ? { stock: u.Stock_Fisico, cap: u.Capacidad_Maxima, pct: u.Stock_Fisico / u.Capacidad_Maxima * 100, fecha: u.Fecha } : null;
+      if (u) { ts += u.Stock_Fisico; tc += u.Capacidad_Maxima; }
+    });
+    return { nombre: n, celdas, ts, tc };
+  });
+  const tot = {};
+  FUELS.forEach(f => {
+    let a = 0, b = 0;
+    filas.forEach(r => { const c = r.celdas[f]; if (c) { a += c.stock; b += c.cap; } });
+    tot[f] = b ? { stock: a, cap: b, pct: a / b * 100 } : null;
+  });
+  const gs = filas.reduce((a, r) => a + r.ts, 0), gc = filas.reduce((a, r) => a + r.tc, 0);
+  return { fsel, filas, tot, gran: { stock: gs, cap: gc, pct: gc ? gs / gc * 100 : 0 } };
+}
+
+function dibujarTabla(g, W, H, m) {
+  const F = "Arial, Helvetica, sans-serif";
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.textBaseline = "middle"; g.textAlign = "left";
+  g.fillStyle = "#0b1322"; g.font = `bold 22px ${F}`; g.fillText("Stock de la red", 24, 34);
+  g.fillStyle = "#64748b"; g.font = `15px ${F}`; g.fillText("Al " + fmtFecha(m.fsel, true), 24, 60);
+  let lx = 24; const ly = 86; g.font = `12px ${F}`;
+  [["Seguro", "#15803d"], ["Bajo (menos de 25%)", "#b45309"], ["Crítico (menos de 10%)", "#b91c1c"]].forEach(([t, c]) => {
+    g.fillStyle = c; g.beginPath(); g.arc(lx + 5, ly, 5, 0, 6.2832); g.fill(); lx += 16;
+    g.fillStyle = "#475569"; g.fillText(t, lx, ly); lx += g.measureText(t).width + 22;
+  });
+  const x0 = 24, y0 = 106, hh = 42, rh = 58, cw0 = 150, cw = 135;
+  const xs = [x0, x0 + cw0, x0 + cw0 + cw, x0 + cw0 + 2 * cw, x0 + cw0 + 3 * cw], xe = x0 + cw0 + 4 * cw;
+  // encabezado
+  const heads = [["Grifo", "#0b1322"], ...FUELS.map(f => [NOM[f], HEAD_COL[f]]), ["Total", "#0b1322"]];
+  heads.forEach(([t, col], i) => {
+    const w = (xs[i + 1] || xe) - xs[i];
+    g.fillStyle = col; g.fillRect(xs[i], y0, w, hh);
+    g.fillStyle = "#fff"; g.font = `bold 14px ${F}`; g.textAlign = i === 0 ? "left" : "center";
+    g.fillText(t, i === 0 ? xs[i] + 16 : xs[i] + w / 2, y0 + hh / 2);
+  });
+  const fila = (y, nombre, celdas, tot, esTotal) => {
+    if (esTotal) { g.fillStyle = "#e2e8f0"; g.fillRect(x0, y, xe - x0, rh); }
+    else { g.fillStyle = "#f1f5f9"; g.fillRect(xs[4], y, xe - xs[4], rh); }
+    celdas.forEach((c, i) => {
+      if (!c) return;
+      if (c.tint) { g.fillStyle = c.tint; g.fillRect(xs[i + 1], y, cw, rh); }
+    });
+    g.fillStyle = "#e2e8f0"; if (!esTotal) g.fillRect(x0, y + rh - 1, xe - x0, 1);
+    g.textAlign = "left"; g.fillStyle = "#0f172a"; g.font = `bold 15px ${F}`; g.fillText(nombre, x0 + 16, y + rh / 2);
+    g.textAlign = "center";
+    [...celdas, tot].forEach((c, i) => {
+      const cx = xs[i + 1] + (i === 3 ? (xe - xs[4]) : cw) / 2;
+      if (!c) { g.fillStyle = "#94a3b8"; g.font = `18px ${F}`; g.fillText("—", cx, y + rh / 2); return; }
+      g.fillStyle = "#0f172a"; g.font = `bold 17px ${F}`; g.fillText(c.v, cx, y + (c.nota ? 19 : 22));
+      g.fillStyle = c.col; g.font = `bold 12px ${F}`; g.fillText(c.p, cx, y + (c.nota ? 37 : 41));
+      if (c.nota) { g.fillStyle = "#64748b"; g.font = `11px ${F}`; g.fillText(c.nota, cx, y + 51); }
+    });
+  };
+  const pt = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
+  m.filas.forEach((r, i) => {
+    const celdas = FUELS.map(f => { const c = r.celdas[f]; if (!c) return null; const e = estado(c.pct);
+      return { v: nf(c.stock), p: Math.round(c.pct) + "% " + e.txt, col: TXT_ESTADO[e.txt], tint: TINT_ESTADO[e.txt], nota: c.fecha !== m.fsel ? "dato del " + c.fecha.slice(8, 10) + "/" + c.fecha.slice(5, 7) : "" }; });
+    fila(y0 + hh + i * rh, r.nombre, celdas, { v: nf(r.ts), p: pt(r.ts, r.tc), col: "#64748b" }, false);
+  });
+  const celT = FUELS.map(f => { const c = m.tot[f]; return c ? { v: nf(c.stock), p: Math.round(c.pct) + "%", col: "#64748b" } : null; });
+  fila(y0 + hh + m.filas.length * rh, "Total red", celT, { v: nf(m.gran.stock), p: Math.round(m.gran.pct) + "%", col: "#64748b" }, true);
+  g.textAlign = "right"; g.fillStyle = "#94a3b8"; g.font = `11px ${F}`; g.fillText("Monitor de Grifos", xe, H - 16);
+}
+
+async function generarTabla() {
+  const m = matrizRed(), W = 740, H = 106 + 42 + (m.filas.length + 1) * 58 + 44, S = 2;
+  const c = document.createElement("canvas");
+  c.width = W * S; c.height = H * S;
+  const g = c.getContext("2d"); g.scale(S, S);
+  dibujarTabla(g, W, H, m);
+  const blob = await new Promise(r => c.toBlob(r, "image/png"));
+  return { blob, nombre: "stock_red_" + m.fsel + ".png" };
+}
+
+$("cpRed").addEventListener("click", () => accion($("cpRed"), async () => {
+  if (navigator.clipboard && window.ClipboardItem) {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": generarTabla().then(r => r.blob) })]);
+    aviso("Cuadro copiado. Pégalo con Ctrl+V");
+    return;
+  }
+  // Respaldo: si el navegador no permite copiar imágenes, se descarga
+  const { blob, nombre } = await generarTabla();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  aviso("Tu navegador no permite copiar imágenes; se descargó el cuadro.");
 }));
 
 $("sync").addEventListener("click", () => sincronizar());

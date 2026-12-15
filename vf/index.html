@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Vencimientos de flota</title>
+<meta name="claude:search" content="Panel de vencimientos de documentación vehicular: cargas el Excel de la flota y ves SOAT, cubicación e inspecciones técnicas de tracto y cisterna con alertas por color. Incluye botón para copiar la tabla de vencimientos del mes. Similar a un tracker de documentos de flota.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f4f6fa;--card:#fff;--tx:#14213d;--mut:#667085;--bd:#e4e7ec;--pri:#1d4ed8;
+--red:#dc2626;--redbg:#fee2e2;--amb:#b45309;--ambbg:#fef3c7;--grn:#15803d;--grnbg:#dcfce7;--gry:#475467;--grybg:#eef0f4;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1420;--card:#171e2e;--tx:#e8ecf5;--mut:#98a2b8;--bd:#273049;--pri:#6e9bff;
+--red:#fca5a5;--redbg:#4a1d1d;--amb:#fcd34d;--ambbg:#4a3512;--grn:#86efac;--grnbg:#16361f;--gry:#c3cadb;--grybg:#252d42;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1420;--card:#171e2e;--tx:#e8ecf5;--mut:#98a2b8;--bd:#273049;--pri:#6e9bff;--red:#fca5a5;--redbg:#4a1d1d;--amb:#fcd34d;--ambbg:#4a3512;--grn:#86efac;--grnbg:#16361f;--gry:#c3cadb;--grybg:#252d42;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding:20px}
+.w{max-width:1150px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
+h1{font-size:22px;margin:0}.sub{color:var(--mut);font-size:13px}
+.btn{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:9px 14px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+.btn.p{background:var(--pri);border-color:var(--pri);color:#fff}
+:root:not([data-theme="light"]) .btn.p{color:#0b1220}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.drop{border:2px dashed var(--bd);background:var(--card);border-radius:14px;padding:22px;text-align:center;color:var(--mut);margin-bottom:18px}
+.drop.on{border-color:var(--pri)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.st{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;cursor:pointer}
+.st b{display:block;font-size:28px;line-height:1.1}.st span{color:var(--mut);font-size:13px}
+.st.r b{color:var(--red)}.st.a b{color:var(--amb)}.st.g b{color:var(--grn)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+input,select{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:9px 12px;font:inherit}
+input{flex:1;min-width:180px}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--bd);border-radius:14px}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th{background:var(--grybg);text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);padding:11px 12px;cursor:pointer;white-space:nowrap}
+td{padding:10px 12px;border-top:1px solid var(--bd);white-space:nowrap}
+.pl{font-weight:700;letter-spacing:.03em}
+.bd{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12.5px;font-weight:600}
+.bd.r{background:var(--redbg);color:var(--red)}.bd.a{background:var(--ambbg);color:var(--amb)}.bd.g{background:var(--grnbg);color:var(--grn)}.bd.n{background:var(--grybg);color:var(--gry)}
+.d{font-size:12px;color:var(--mut);display:block}
+.emp{padding:40px;text-align:center;color:var(--mut)}
+#t{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:10px;font-weight:600;opacity:0;transition:.25s;pointer-events:none}
+#t.s{opacity:1}
+</style>
+</head>
+<body>
+<div class="w">
+<header>
+ <div><h1>🚛 Vencimientos de flota</h1><div class="sub" id="info">Carga tu archivo vehiculos.xlsx para comenzar</div></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap">
+  <button class="btn" id="bf">📂 Cargar Excel</button>
+  <button class="btn p" id="bc" disabled>📋 Copiar vencimientos del mes</button>
+ </div>
+</header>
+<input type="file" id="fi" accept=".xlsx,.xls,.csv" hidden>
+<div class="drop" id="dz">Arrastra aquí tu <b>vehiculos.xlsx</b>. El archivo se procesa en tu navegador y no se sube a ningún servidor.</div>
+<div class="stats" id="stats"></div>
+<div class="bar">
+ <input id="q" placeholder="Buscar placa de tracto o cisterna…">
+ <select id="fe">
+  <option value="all">Todos los estados</option><option value="v">Vencidos</option><option value="h">Vencen hoy</option>
+  <option value="c">Críticos (≤5 días)</option><option value="p">Próximos (≤30 días)</option><option value="ok">Vigentes</option>
+ </select>
+ <select id="fd"><option value="all">Todos los documentos</option></select>
+</div>
+<div class="tw"><table><thead><tr id="hd"></tr></thead><tbody id="tb"></tbody></table><div class="emp" id="em">Sin datos todavía.</div></div>
+</div>
+<div id="t"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const DIAS=5,DOCS=[["cub","Cubicación"],["soat","SOAT"],["itt","Insp. técnica tracto"],["itc","Insp. técnica cisterna"]];
+let rows=[],sortK="min",sortD=1;
+const $=id=>document.getElementById(id);
+const norm=s=>String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const day0=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+const hoy=day0(new Date());
+const fmt=d=>d?String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear():"---";
+function toDate(v){
+ if(v==null||v==="")return null;
+ if(v instanceof Date&&!isNaN(v))return day0(new Date(v.getTime()+43200000));
+ const m=String(v).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+ if(m){let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[2]-1,+m[1])}
+ const x=new Date(v);return isNaN(x)?null:day0(x);
+}
+function st(d){
+ if(!d)return{k:"n",t:"Sin fecha",o:9,days:null};
+ const n=Math.round((d-hoy)/864e5);
+ if(n<0)return{k:"r",t:n===-1?"Vencido ayer":"Vencido hace "+(-n)+" d",o:0,days:n,c:"v"};
+ if(n===0)return{k:"r",t:"VENCE HOY",o:1,days:0,c:"h"};
+ if(n<=DIAS)return{k:"a",t:"En "+n+" días",o:2,days:n,c:"c"};
+ if(n<=30)return{k:"a",t:"En "+n+" días",o:3,days:n,c:"p"};
+ return{k:"g",t:"Vigente ("+n+" d)",o:4,days:n,c:"ok"};
+}
+function parse(buf){
+ const wb=XLSX.read(buf,{type:"array",cellDates:true});
+ const js=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:null});
+ if(!js.length)throw new Error("vacío");
+ const map={};Object.keys(js[0]).forEach(c=>map[norm(c)]=c);
+ const find=f=>{for(const n in map)if(f(n))return map[n]};
+ const pl=/plac/,dt=/venc|fecha|insp|itv|revis/;
+ const cT=find(n=>n.includes("tracto")&&pl.test(n)),cC=find(n=>n.includes("cisterna")&&pl.test(n));
+ const cu=find(n=>n.includes("cubic")),so=find(n=>n.includes("soat"));
+ const it=find(n=>n.includes("tracto")&&!pl.test(n)&&dt.test(n))||find(n=>n.includes("tracto")&&!pl.test(n));
+ const ic=find(n=>n.includes("cisterna")&&!pl.test(n)&&dt.test(n))||find(n=>n.includes("cisterna")&&!pl.test(n));
+ const out=[];
+ js.forEach(r=>{
+  const o={t:cT?String(r[cT]??"").trim():"",c:cC?String(r[cC]??"").trim():"",f:{}};
+  if(!o.t&&!o.c)return;
+  [[ "cub",cu],["soat",so],["itt",it],["itc",ic]].forEach(([k,c])=>o.f[k]=c?toDate(r[c]):null);
+  out.push(o);
+ });
+ return out;
+}
+function load(list){
+ rows=list;
+ rows.forEach(r=>{let m=9,e=null;DOCS.forEach(([k])=>{const s=st(r.f[k]);r["s"+k]=s;if(s.o<m){m=s.o}});r.min=m});
+ $("info").textContent=rows.length+" vehículos · actualizado "+fmt(hoy);
+ $("bc").disabled=false;$("dz").style.display="none";
+ try{localStorage.setItem("vv",JSON.stringify(rows.map(r=>({t:r.t,c:r.c,f:Object.fromEntries(DOCS.map(([k])=>[k,r.f[k]?r.f[k].getTime():null]))}))))}catch(e){}
+ render();
+}
+function counts(){
+ const c={v:0,h:0,c:0,p:0,ok:0};
+ rows.forEach(r=>DOCS.forEach(([k])=>{const s=r["s"+k];if(s.c)c[s.c]++}));
+ return c;
+}
+function render(){
+ const c=counts();
+ $("stats").innerHTML=[["r","v","Vencidos",c.v],["r","h","Vencen hoy",c.h],["a","c","Críticos (≤5 d)",c.c],["a","p","Próximos (≤30 d)",c.p],["g","ok","Vigentes",c.ok]]
+ .map(x=>`<div class="st ${x[0]}" data-f="${x[1]}"><b>${x[3]}</b><span>${x[2]}</span></div>`).join("");
+ document.querySelectorAll(".st").forEach(e=>e.onclick=()=>{$("fe").value=e.dataset.f;draw()});
+ $("hd").innerHTML=[["t","Tracto"],["c","Cisterna"],...DOCS.map(d=>[d[0],d[1]])].map(([k,n])=>`<th data-k="${k}">${n}${sortK===k?(sortD>0?" ▲":" ▼"):""}</th>`).join("");
+ document.querySelectorAll("th").forEach(h=>h.onclick=()=>{const k=h.dataset.k;sortD=sortK===k?-sortD:1;sortK=k;render()});
+ draw();
+}
+function draw(){
+ const q=norm($("q").value),fe=$("fe").value,fd=$("fd").value;
+ let l=rows.filter(r=>(!q||norm(r.t+" "+r.c).includes(q)));
+ if(fe!=="all"||fd!=="all")l=l.filter(r=>DOCS.some(([k])=>(fd==="all"||fd===k)&&(fe==="all"||r["s"+k].c===fe)));
+ l.sort((a,b)=>{
+  let x,y;
+  if(sortK==="min"){x=a.min;y=b.min}
+  else if(sortK==="t"||sortK==="c"){x=a[sortK];y=b[sortK]}
+  else{x=a.f[sortK]?+a.f[sortK]:9e15;y=b.f[sortK]?+b.f[sortK]:9e15}
+  return (x>y?1:x<y?-1:0)*sortD;
+ });
+ $("em").style.display=l.length?"none":"block";
+ if(rows.length)$("em").textContent="Ningún resultado con esos filtros.";
+ $("tb").innerHTML=l.map(r=>`<tr><td class="pl">${r.t||"---"}</td><td class="pl">${r.c||"---"}</td>${DOCS.map(([k])=>{const s=r["s"+k];return `<td><span class="bd ${s.k}">${s.t}</span><span class="d">${fmt(r.f[k])}</span></td>`}).join("")}</tr>`).join("");
+}
+function mesItems(){
+ const y=hoy.getFullYear(),m=hoy.getMonth(),it=[];
+ rows.forEach(r=>DOCS.forEach(([k,n])=>{const d=r.f[k];if(d&&d.getFullYear()===y&&d.getMonth()===m)it.push({t:r.t,c:r.c,doc:n,d,s:st(d)})}));
+ return it.sort((a,b)=>a.d-b.d);
+}
+function copiar(){
+ const it=mesItems(),mes=hoy.toLocaleDateString("es-PE",{month:"long",year:"numeric"});
+ if(!it.length)return toast("No hay vencimientos en "+mes);
+ const col={r:["#fee2e2","#b91c1c"],a:["#fef3c7","#b45309"],g:["#dcfce7","#15803d"],n:["#eee","#555"]};
+ const th='style="background:#001f4d;color:#fff;padding:8px 10px;border:1px solid #ccc;text-align:center"';
+ const body=it.map(i=>{const c=col[i.s.k];const td='style="padding:7px 10px;border:1px solid #ccc;text-align:center"';
+  return `<tr><td ${td}><b>${i.t||"---"}</b></td><td ${td}><b>${i.c||"---"}</b></td><td ${td}>${i.doc}</td><td ${td}>${fmt(i.d)}</td><td style="padding:7px 10px;border:1px solid #ccc;text-align:center;background:${c[0]};color:${c[1]};font-weight:bold">${i.s.t}</td></tr>`}).join("");
+ const html=`<div style="font-family:Arial,sans-serif"><h3 style="color:#003366;margin:0 0 8px">Vencimientos de documentación vehicular – ${mes}</h3><table style="border-collapse:collapse;font-size:13px"><tr><th ${th}>Placa Tracto</th><th ${th}>Placa Cisterna</th><th ${th}>Documento</th><th ${th}>Fecha de vencimiento</th><th ${th}>Estado</th></tr>${body}</table><p style="font-size:12px;color:#666">Total: ${it.length} documentos · Generado el ${fmt(hoy)}</p></div>`;
+ const txt="Vencimientos "+mes+"\nTracto\tCisterna\tDocumento\tFecha\tEstado\n"+it.map(i=>[i.t,i.c,i.doc,fmt(i.d),i.s.t].join("\t")).join("\n");
+ const fb=()=>{const d=document.createElement("div");d.innerHTML=html;d.style.cssText="position:fixed;left:-9999px";document.body.appendChild(d);
+  const r=document.createRange();r.selectNode(d);const s=getSelection();s.removeAllRanges();s.addRange(r);
+  let ok=false;try{ok=document.execCommand("copy")}catch(e){}s.removeAllRanges();d.remove();toast(ok?"Tabla copiada ✔ ("+it.length+" documentos)":"No se pudo copiar")};
+ try{
+  navigator.clipboard.write([new ClipboardItem({"text/html":new Blob([html],{type:"text/html"}),"text/plain":new Blob([txt],{type:"text/plain"})})])
+  .then(()=>toast("Tabla copiada ✔ ("+it.length+" documentos)")).catch(fb);
+ }catch(e){fb()}
+}
+function toast(m){const t=$("t");t.textContent=m;t.classList.add("s");setTimeout(()=>t.classList.remove("s"),2400)}
+function file(f){
+ const rd=new FileReader();
+ rd.onload=e=>{try{load(parse(new Uint8Array(e.target.result)))}catch(x){toast("No pude leer el archivo")}};
+ rd.readAsArrayBuffer(f);
+}
+DOCS.forEach(([k,n])=>{const o=document.createElement("option");o.value=k;o.textContent=n;$("fd").appendChild(o)});
+$("bf").onclick=()=>$("fi").click();
+$("fi").onchange=e=>e.target.files[0]&&file(e.target.files[0]);
+$("bc").onclick=copiar;$("q").oninput=draw;$("fe").onchange=draw;$("fd").onchange=draw;
+const dz=$("dz");
+["dragover","dragenter"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("on")}));
+["dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("on")}));
+document.addEventListener("drop",e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)file(f)});
+try{const s=localStorage.getItem("vv");if(s){load(JSON.parse(s).map(r=>({t:r.t,c:r.c,f:Object.fromEntries(Object.entries(r.f).map(([k,v])=>[k,v?new Date(v):null]))})))}}catch(e){}
+</script>
+</body>
+</html>

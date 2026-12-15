@@ -630,7 +630,7 @@ $("sh").addEventListener("click", () => accion($("sh"), async () => {
   catch (e) { if (e.name !== "AbortError") throw e; }
 }));
 
-/* ---------- Tabla de stock de toda la red ---------- */
+/* ---------- Cuadro de stock de toda la red (sin totales) ---------- */
 const TXT_ESTADO = { "Seguro": "#15803d", "Bajo": "#b45309", "Crítico": "#b91c1c" };
 const TINT_ESTADO = { "Seguro": "", "Bajo": "#fef3c7", "Crítico": "#fee2e2" };
 const HEAD_COL = { Diesel: "#b08c36", Regular: "#4f7fa0", Premium: "#4f8a73" };
@@ -662,7 +662,7 @@ function dibujarTabla(g, W, H, m) {
   const F = "Arial, Helvetica, sans-serif";
   g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
   g.textBaseline = "middle"; g.textAlign = "left";
-  g.fillStyle = "#0b1322"; g.font = `bold 22px ${F}`; g.fillText("Stock de la red", 24, 34);
+  g.fillStyle = "#0b1322"; g.font = `bold 22px ${F}`; g.fillText("Stock", 24, 34);
   g.fillStyle = "#64748b"; g.font = `15px ${F}`; g.fillText("Al " + fmtFecha(m.fsel, true), 24, 60);
   let lx = 24; const ly = 86; g.font = `12px ${F}`;
   [["Seguro", "#15803d"], ["Bajo (menos de 25%)", "#b45309"], ["Crítico (menos de 10%)", "#b91c1c"]].forEach(([t, c]) => {
@@ -670,46 +670,51 @@ function dibujarTabla(g, W, H, m) {
     g.fillStyle = "#475569"; g.fillText(t, lx, ly); lx += g.measureText(t).width + 22;
   });
   const x0 = 24, y0 = 106, hh = 42, rh = 58, cw0 = 150, cw = 135;
-  const xs = [x0, x0 + cw0, x0 + cw0 + cw, x0 + cw0 + 2 * cw, x0 + cw0 + 3 * cw], xe = x0 + cw0 + 4 * cw;
-  // encabezado
-  const heads = [["Grifo", "#0b1322"], ...FUELS.map(f => [NOM[f], HEAD_COL[f]]), ["Total", "#0b1322"]];
+  const xs = [x0, x0 + cw0, x0 + cw0 + cw, x0 + cw0 + 2 * cw], xe = x0 + cw0 + 3 * cw;
+  // encabezado (sin columna Total)
+  const heads = [["Grifo", "#0b1322"], ...FUELS.map(f => [NOM[f], HEAD_COL[f]])];
   heads.forEach(([t, col], i) => {
     const w = (xs[i + 1] || xe) - xs[i];
     g.fillStyle = col; g.fillRect(xs[i], y0, w, hh);
     g.fillStyle = "#fff"; g.font = `bold 14px ${F}`; g.textAlign = i === 0 ? "left" : "center";
     g.fillText(t, i === 0 ? xs[i] + 16 : xs[i] + w / 2, y0 + hh / 2);
   });
-  const fila = (y, nombre, celdas, tot, esTotal) => {
-    if (esTotal) { g.fillStyle = "#e2e8f0"; g.fillRect(x0, y, xe - x0, rh); }
-    else { g.fillStyle = "#f1f5f9"; g.fillRect(xs[4], y, xe - xs[4], rh); }
+  const fila = (y, nombre, celdas) => {
     celdas.forEach((c, i) => {
-      if (!c) return;
-      if (c.tint) { g.fillStyle = c.tint; g.fillRect(xs[i + 1], y, cw, rh); }
+      if (c && c.tint) { g.fillStyle = c.tint; g.fillRect(xs[i + 1], y, cw, rh); }
     });
-    g.fillStyle = "#e2e8f0"; if (!esTotal) g.fillRect(x0, y + rh - 1, xe - x0, 1);
+    g.fillStyle = "#e2e8f0"; g.fillRect(x0, y + rh - 1, xe - x0, 1);
     g.textAlign = "left"; g.fillStyle = "#0f172a"; g.font = `bold 15px ${F}`; g.fillText(nombre, x0 + 16, y + rh / 2);
     g.textAlign = "center";
-    [...celdas, tot].forEach((c, i) => {
-      const cx = xs[i + 1] + (i === 3 ? (xe - xs[4]) : cw) / 2;
+    celdas.forEach((c, i) => {
+      const cx = xs[i + 1] + cw / 2;
       if (!c) { g.fillStyle = "#94a3b8"; g.font = `18px ${F}`; g.fillText("—", cx, y + rh / 2); return; }
       g.fillStyle = "#0f172a"; g.font = `bold 17px ${F}`; g.fillText(c.v, cx, y + (c.nota ? 19 : 22));
-      g.fillStyle = c.col; g.font = `bold 12px ${F}`; g.fillText(c.p, cx, y + (c.nota ? 37 : 41));
+      g.fillStyle = c.col; g.font = c.suave ? `11px ${F}` : `bold 12px ${F}`;
+      g.fillText(c.p, cx, y + (c.nota ? 37 : 41));
       if (c.nota) { g.fillStyle = "#64748b"; g.font = `11px ${F}`; g.fillText(c.nota, cx, y + 51); }
     });
   };
-  const pt = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
   m.filas.forEach((r, i) => {
-    const celdas = FUELS.map(f => { const c = r.celdas[f]; if (!c) return null; const e = estado(c.pct);
-      return { v: nf(c.stock), p: Math.round(c.pct) + "% " + e.txt, col: TXT_ESTADO[e.txt], tint: TINT_ESTADO[e.txt], nota: c.fecha !== m.fsel ? "dato del " + c.fecha.slice(8, 10) + "/" + c.fecha.slice(5, 7) : "" }; });
-    fila(y0 + hh + i * rh, r.nombre, celdas, { v: nf(r.ts), p: pt(r.ts, r.tc), col: "#64748b" }, false);
+    const celdas = FUELS.map(f => {
+      const c = r.celdas[f]; if (!c) return null;
+      const e = estado(c.pct), seguro = e.txt === "Seguro";
+      return {
+        v: nf(c.stock),
+        p: Math.round(c.pct) + "% " + e.txt,
+        col: seguro ? "#6aa383" : TXT_ESTADO[e.txt],   // verde suave y más pequeño para "Seguro"
+        suave: seguro,
+        tint: TINT_ESTADO[e.txt],
+        nota: c.fecha !== m.fsel ? "dato del " + c.fecha.slice(8, 10) + "/" + c.fecha.slice(5, 7) : ""
+      };
+    });
+    fila(y0 + hh + i * rh, r.nombre, celdas);
   });
-  const celT = FUELS.map(f => { const c = m.tot[f]; return c ? { v: nf(c.stock), p: Math.round(c.pct) + "%", col: "#64748b" } : null; });
-  fila(y0 + hh + m.filas.length * rh, "Total red", celT, { v: nf(m.gran.stock), p: Math.round(m.gran.pct) + "%", col: "#64748b" }, true);
   g.textAlign = "right"; g.fillStyle = "#94a3b8"; g.font = `11px ${F}`; g.fillText("Monitor de Grifos", xe, H - 16);
 }
 
 async function generarTabla() {
-  const m = matrizRed(), W = 740, H = 106 + 42 + (m.filas.length + 1) * 58 + 44, S = 2;
+  const m = matrizRed(), W = 24 + 150 + 3 * 135 + 24, H = 106 + 42 + m.filas.length * 58 + 44, S = 2;
   const c = document.createElement("canvas");
   c.width = W * S; c.height = H * S;
   const g = c.getContext("2d"); g.scale(S, S);

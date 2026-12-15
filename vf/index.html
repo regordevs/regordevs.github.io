@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <title>Vencimientos de flota</title>
-<meta name="claude:search" content="Panel de vencimientos de documentación vehicular: cargas el Excel de la flota y ves SOAT, cubicación e inspecciones técnicas de tracto y cisterna con alertas por color. Incluye botón para copiar la tabla de vencimientos del mes. Similar a un tracker de documentos de flota.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
@@ -46,14 +45,13 @@ td{padding:10px 12px;border-top:1px solid var(--bd);white-space:nowrap}
 <body>
 <div class="w">
 <header>
- <div><h1>🚛 Vencimientos de flota</h1><div class="sub" id="info">Carga tu archivo vehiculos.xlsx para comenzar</div></div>
+ <div><h1>🚛 Vencimientos de flota</h1><div class="sub" id="info">Leyendo vehiculos.xlsx…</div></div>
  <div style="display:flex;gap:8px;flex-wrap:wrap">
-  <button class="btn" id="bf">📂 Cargar Excel</button>
+  <button class="btn" id="bf">🔄 Actualizar</button>
   <button class="btn p" id="bc" disabled>🖼️ Copiar tabla del mes (imagen)</button>
  </div>
 </header>
-<input type="file" id="fi" accept=".xlsx,.xls,.csv" hidden>
-<div class="drop" id="dz">Arrastra aquí tu <b>vehiculos.xlsx</b>. El archivo se procesa en tu navegador y no se sube a ningún servidor.</div>
+<div class="drop" id="dz">Cargando <b>vehiculos.xlsx</b>…</div>
 <div class="stats" id="stats"></div>
 <div class="bar">
  <input id="q" placeholder="Buscar placa de tracto o cisterna…">
@@ -116,7 +114,6 @@ function load(list){
  rows.forEach(r=>{let m=9,e=null;DOCS.forEach(([k])=>{const s=st(r.f[k]);r["s"+k]=s;if(s.o<m){m=s.o}});r.min=m});
  $("info").textContent=rows.length+" vehículos · actualizado "+fmt(hoy);
  $("bc").disabled=false;$("dz").style.display="none";
- try{localStorage.setItem("vv",JSON.stringify(rows.map(r=>({t:r.t,c:r.c,f:Object.fromEntries(DOCS.map(([k])=>[k,r.f[k]?r.f[k].getTime():null]))}))))}catch(e){}
  render();
 }
 function counts(){
@@ -133,7 +130,7 @@ function render(){
  document.querySelectorAll("th").forEach(h=>h.onclick=()=>{const k=h.dataset.k;sortD=sortK===k?-sortD:1;sortK=k;render()});
  draw();
 }
-function draw(){
+function filtrado(){
  const q=norm($("q").value),fe=$("fe").value,fd=$("fd").value;
  let l=rows.filter(r=>(!q||norm(r.t+" "+r.c).includes(q)));
  if(fe!=="all"||fd!=="all")l=l.filter(r=>DOCS.some(([k])=>(fd==="all"||fd===k)&&(fe==="all"||r["s"+k].c===fe)));
@@ -144,56 +141,41 @@ function draw(){
   else{x=a.f[sortK]?+a.f[sortK]:9e15;y=b.f[sortK]?+b.f[sortK]:9e15}
   return (x>y?1:x<y?-1:0)*sortD;
  });
+ return l}
+function draw(){
+ const l=filtrado();
  $("em").style.display=l.length?"none":"block";
  if(rows.length)$("em").textContent="Ningún resultado con esos filtros.";
  $("tb").innerHTML=l.map(r=>`<tr><td class="pl">${r.t||"---"}</td><td class="pl">${r.c||"---"}</td>${DOCS.map(([k])=>{const s=r["s"+k];return `<td><span class="bd ${s.k}">${s.t}</span><span class="d">${fmt(r.f[k])}</span></td>`}).join("")}</tr>`).join("");
 }
-function mesItems(){
- const y=hoy.getFullYear(),m=hoy.getMonth(),it=[];
- rows.forEach(r=>DOCS.forEach(([k,n])=>{const d=r.f[k];if(d&&d.getFullYear()===y&&d.getMonth()===m)it.push({t:r.t,c:r.c,doc:n,d,s:st(d)})}));
- return it.sort((a,b)=>a.d-b.d);
-}
-function copiar(){
- const it=mesItems(),mes=hoy.toLocaleDateString("es-PE",{month:"long",year:"numeric"});
- if(!it.length)return toast("No hay vencimientos en "+mes);
- const col={r:["#fee2e2","#b91c1c"],a:["#fef3c7","#b45309"],g:["#dcfce7","#15803d"],n:["#eee","#555"]};
- const th='style="background:#001f4d;color:#fff;padding:8px 10px;border:1px solid #ccc;text-align:center"';
- const body=it.map(i=>{const c=col[i.s.k];const td='style="padding:7px 10px;border:1px solid #ccc;text-align:center"';
-  return `<tr><td ${td}><b>${i.t||"---"}</b></td><td ${td}><b>${i.c||"---"}</b></td><td ${td}>${i.doc}</td><td ${td}>${fmt(i.d)}</td><td style="padding:7px 10px;border:1px solid #ccc;text-align:center;background:${c[0]};color:${c[1]};font-weight:bold">${i.s.t}</td></tr>`}).join("");
- const html=`<div style="font-family:Arial,sans-serif"><h3 style="color:#003366;margin:0 0 8px">Vencimientos de documentación vehicular – ${mes}</h3><table style="border-collapse:collapse;font-size:13px"><tr><th ${th}>Placa Tracto</th><th ${th}>Placa Cisterna</th><th ${th}>Documento</th><th ${th}>Fecha de vencimiento</th><th ${th}>Estado</th></tr>${body}</table><p style="font-size:12px;color:#666">Total: ${it.length} documentos · Generado el ${fmt(hoy)}</p></div>`;
- const txt="Vencimientos "+mes+"\nTracto\tCisterna\tDocumento\tFecha\tEstado\n"+it.map(i=>[i.t,i.c,i.doc,fmt(i.d),i.s.t].join("\t")).join("\n");
- const fb=()=>{const d=document.createElement("div");d.innerHTML=html;d.style.cssText="position:fixed;left:-9999px";document.body.appendChild(d);
-  const r=document.createRange();r.selectNode(d);const s=getSelection();s.removeAllRanges();s.addRange(r);
-  let ok=false;try{ok=document.execCommand("copy")}catch(e){}s.removeAllRanges();d.remove();toast(ok?"Tabla copiada ✔ ("+it.length+" documentos)":"No se pudo copiar")};
- try{
-  navigator.clipboard.write([new ClipboardItem({"text/html":new Blob([html],{type:"text/html"}),"text/plain":new Blob([txt],{type:"text/plain"})})])
-  .then(()=>toast("Tabla copiada ✔ ("+it.length+" documentos)")).catch(fb);
- }catch(e){fb()}
-}
 function copiarImg(){
- const it=mesItems(),mes=hoy.toLocaleDateString("es-PE",{month:"long",year:"numeric"});
- if(!it.length)return toast("No hay vencimientos en "+mes);
- const S=2,cw=[140,140,200,140,170],rh=34,top=72,tw=cw.reduce((a,b)=>a+b,0),W=tw+40,H=top+rh*(it.length+1)+46;
+ const fin=new Date(hoy.getFullYear(),hoy.getMonth()+1,0),fd=$("fd").value;
+ const ven=f=>{if(!f)return null;const n=Math.round((f-hoy)/864e5);
+  if(n===0)return{c:"#e60000",t:" (VENCE HOY)"};
+  if(n===-1)return{c:"#e60000",t:" (VENCIDO AYER)"};
+  if(n>0&&f<=fin)return{c:"#ff9800",t:" (EN "+n+" DÍAS)"};
+  return null};
+ const hl=k=>fd==="all"||fd===k;
+ const l=filtrado().filter(r=>DOCS.some(([k])=>hl(k)&&ven(r.f[k])));
+ if(!l.length)return toast("No hay vencimientos para copiar con los filtros actuales");
+ const heads=["Placa de Tracto","Placa de Cisterna","Vencimiento de Cubicación","Fecha Vencimiento SOAT","Fecha Vencimiento Inspección Técnica Tracto","Fecha Vencimiento Inspección Técnica Cisterna"];
+ const body=l.map(r=>[{t:r.t||"---"},{t:r.c||"---"},...DOCS.map(([k])=>{const f=r.f[k],v=hl(k)?ven(f):null;return v?{t:fmt(f)+v.t,c:v.c,b:1}:{t:fmt(f)}})]);
+ const S=2,rh=34,hh=52,pad=14,fz="13px 'Segoe UI',Arial,sans-serif";
+ const m=document.createElement("canvas").getContext("2d");m.font="bold "+fz;
+ const cw=heads.map((h,ci)=>{let w=ci<2?105:150;body.forEach(r=>{w=Math.max(w,m.measureText(r[ci].t).width+pad*2)});return Math.ceil(w)});
+ const W=cw.reduce((a,b)=>a+b,0),H=hh+rh*body.length;
  const cv=document.createElement("canvas");cv.width=W*S;cv.height=H*S;
- const x=cv.getContext("2d");x.scale(S,S);
- x.fillStyle="#fff";x.fillRect(0,0,W,H);
- x.textBaseline="middle";x.textAlign="left";
- x.fillStyle="#003366";x.font="bold 20px Arial,sans-serif";x.fillText("Vencimientos de documentación vehicular – "+mes,20,26);
- x.fillStyle="#667085";x.font="13px Arial,sans-serif";x.fillText("Generado el "+fmt(hoy)+" · "+it.length+" documentos",20,50);
- const col={r:["#fee2e2","#b91c1c"],a:["#fef3c7","#b45309"],g:["#dcfce7","#15803d"],n:["#eeeeee","#555555"]};
- const tabla=[["Placa Tracto","Placa Cisterna","Documento","Vencimiento","Estado"],...it.map(i=>[i.t||"---",i.c||"---",i.doc,fmt(i.d),i.s.t])];
- x.textAlign="center";
- tabla.forEach((cells,ri)=>{
-  const y=top+ri*rh;let x0=20;
-  cells.forEach((tx,ci)=>{
-   let bg=ri%2?"#ffffff":"#f7f8fa",fg="#14213d",b=ci<2;
-   if(ri===0){bg="#001f4d";fg="#ffffff";b=true}
-   else if(ci===4){const c=col[it[ri-1].s.k];bg=c[0];fg=c[1];b=true}
-   x.fillStyle=bg;x.fillRect(x0,y,cw[ci],rh);
-   x.strokeStyle="#d0d5dd";x.strokeRect(x0+.5,y+.5,cw[ci],rh);
-   x.fillStyle=fg;x.font=(b?"bold ":"")+"14px Arial,sans-serif";
-   x.fillText(tx,x0+cw[ci]/2,y+rh/2);x0+=cw[ci];
-  });
+ const x=cv.getContext("2d");x.scale(S,S);x.fillStyle="#fff";x.fillRect(0,0,W,H);
+ x.textBaseline="middle";x.textAlign="center";
+ const wrap=(t,w)=>{const ls=[];let c="";t.split(" ").forEach(p=>{const n=c?c+" "+p:p;if(c&&x.measureText(n).width>w){ls.push(c);c=p}else c=n});ls.push(c);return ls};
+ let x0=0;
+ heads.forEach((h,ci)=>{x.fillStyle="#001f4d";x.fillRect(x0,0,cw[ci],hh);x.strokeStyle="#ddd";x.strokeRect(x0+.5,.5,cw[ci]-1,hh-1);
+  x.fillStyle="#fff";x.font="bold "+fz;const ls=wrap(h,cw[ci]-16);
+  ls.forEach((s,i)=>x.fillText(s,x0+cw[ci]/2,hh/2+(i-(ls.length-1)/2)*17));x0+=cw[ci]});
+ body.forEach((r,ri)=>{let x1=0;const y=hh+ri*rh;
+  r.forEach((c,ci)=>{x.fillStyle=ri%2?"#f7f7f7":"#fff";x.fillRect(x1,y,cw[ci],rh);
+   x.strokeStyle="#ddd";x.strokeRect(x1+.5,y+.5,cw[ci]-1,rh-1);
+   x.fillStyle=c.c||"#333";x.font=(c.b?"bold ":"")+fz;x.fillText(c.t,x1+cw[ci]/2,y+rh/2);x1+=cw[ci]});
  });
  const mostrar=()=>{
   const o=document.createElement("div");
@@ -201,23 +183,25 @@ function copiarImg(){
   o.innerHTML='<div style="color:#fff;font-weight:600;text-align:center">Clic derecho → Copiar imagen (o mantén presionada la imagen)</div><img src="'+cv.toDataURL("image/png")+'" style="max-width:100%;background:#fff;border-radius:8px"><button class="btn p">Cerrar</button>';
   o.querySelector("button").onclick=()=>o.remove();document.body.appendChild(o);
  };
- try{navigator.clipboard.write([new ClipboardItem({"image/png":new Promise(r=>cv.toBlob(r,"image/png"))})]).then(()=>toast("Imagen copiada ✔ Pégala en WhatsApp o correo")).catch(mostrar)}catch(e){mostrar()}
+ try{navigator.clipboard.write([new ClipboardItem({"image/png":new Promise(r=>cv.toBlob(r,"image/png"))})]).then(()=>toast("Imagen copiada ✔ ("+l.length+" vehículos)")).catch(mostrar)}catch(e){mostrar()}
 }
 function toast(m){const t=$("t");t.textContent=m;t.classList.add("s");setTimeout(()=>t.classList.remove("s"),2400)}
-function file(f){
- const rd=new FileReader();
- rd.onload=e=>{try{load(parse(new Uint8Array(e.target.result)))}catch(x){toast("No pude leer el archivo")}};
- rd.readAsArrayBuffer(f);
+async function cargar(){
+ $("bf").disabled=true;
+ try{
+  const r=await fetch("vehiculos.xlsx?v="+Date.now(),{cache:"no-store"});
+  if(!r.ok)throw new Error(r.status);
+  load(parse(new Uint8Array(await r.arrayBuffer())));
+ }catch(e){
+  $("dz").style.display="block";
+  $("dz").innerHTML="No pude leer <b>vehiculos.xlsx</b>. Verifica que esté en la misma carpeta que esta página en el repositorio y que la abras desde GitHub Pages (no como archivo local).";
+ }
+ $("bf").disabled=false;
 }
 DOCS.forEach(([k,n])=>{const o=document.createElement("option");o.value=k;o.textContent=n;$("fd").appendChild(o)});
-$("bf").onclick=()=>$("fi").click();
-$("fi").onchange=e=>e.target.files[0]&&file(e.target.files[0]);
+$("bf").onclick=cargar;
 $("bc").onclick=copiarImg;$("q").oninput=draw;$("fe").onchange=draw;$("fd").onchange=draw;
-const dz=$("dz");
-["dragover","dragenter"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("on")}));
-["dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("on")}));
-document.addEventListener("drop",e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)file(f)});
-try{const s=localStorage.getItem("vv");if(s){load(JSON.parse(s).map(r=>({t:r.t,c:r.c,f:Object.fromEntries(Object.entries(r.f).map(([k,v])=>[k,v?new Date(v):null]))})))}}catch(e){}
+cargar();
 </script>
 </body>
 </html>

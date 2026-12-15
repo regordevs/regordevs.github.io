@@ -57,7 +57,7 @@ td{padding:10px 12px;border-top:1px solid var(--bd);white-space:nowrap}
  <input id="q" placeholder="Buscar placa de tracto o cisterna…">
  <select id="fe">
   <option value="all">Todos los estados</option><option value="v">Vencidos</option><option value="h">Vencen hoy</option>
-  <option value="c">Críticos (≤5 días)</option><option value="p">Próximos (≤30 días)</option><option value="ok">Vigentes</option>
+  <option value="c">Críticos (≤5 días)</option><option value="p">Próximos (≤30 días)</option><option value="mes">Este mes (desde ayer hasta fin de mes)</option><option value="ok">Vigentes</option>
  </select>
  <select id="fd"><option value="all">Todos los documentos</option></select>
 </div>
@@ -116,14 +116,26 @@ function load(list){
  $("bc").disabled=false;$("dz").style.display="none";
  render();
 }
+const finMes=()=>new Date(hoy.getFullYear(),hoy.getMonth()+1,0);
+function coincide(f,fe){
+ if(!f)return false;
+ const n=Math.round((f-hoy)/864e5);
+ if(fe==="v")return n<0;
+ if(fe==="h")return n===0;
+ if(fe==="c")return n>=1&&n<=DIAS;
+ if(fe==="p")return n>=1&&n<=30;
+ if(fe==="mes")return n>=-1&&f<=finMes();
+ if(fe==="ok")return n>30;
+ return true;
+}
 function counts(){
- const c={v:0,h:0,c:0,p:0,ok:0};
- rows.forEach(r=>DOCS.forEach(([k])=>{const s=r["s"+k];if(s.c)c[s.c]++}));
- return c;
+ const c={v:0,h:0,c:0,p:0,ok:0,mes:0};
+ rows.forEach(r=>DOCS.forEach(([k])=>{const s=r["s"+k];if(s.c)c[s.c]++;if(coincide(r.f[k],"mes"))c.mes++}));
+ c.p+=c.c;return c;
 }
 function render(){
  const c=counts();
- $("stats").innerHTML=[["r","v","Vencidos",c.v],["r","h","Vencen hoy",c.h],["a","c","Críticos (≤5 d)",c.c],["a","p","Próximos (≤30 d)",c.p],["g","ok","Vigentes",c.ok]]
+ $("stats").innerHTML=[["r","v","Vencidos",c.v],["r","h","Vencen hoy",c.h],["a","c","Críticos (≤5 d)",c.c],["a","p","Próximos (≤30 d)",c.p],["a","mes","Este mes",c.mes],["g","ok","Vigentes",c.ok]]
  .map(x=>`<div class="st ${x[0]}" data-f="${x[1]}"><b>${x[3]}</b><span>${x[2]}</span></div>`).join("");
  document.querySelectorAll(".st").forEach(e=>e.onclick=()=>{$("fe").value=e.dataset.f;draw()});
  $("hd").innerHTML=[["t","Tracto"],["c","Cisterna"],...DOCS.map(d=>[d[0],d[1]])].map(([k,n])=>`<th data-k="${k}">${n}${sortK===k?(sortD>0?" ▲":" ▼"):""}</th>`).join("");
@@ -133,7 +145,7 @@ function render(){
 function filtrado(){
  const q=norm($("q").value),fe=$("fe").value,fd=$("fd").value;
  let l=rows.filter(r=>(!q||norm(r.t+" "+r.c).includes(q)));
- if(fe!=="all"||fd!=="all")l=l.filter(r=>DOCS.some(([k])=>(fd==="all"||fd===k)&&(fe==="all"||r["s"+k].c===fe)));
+ if(fe!=="all"||fd!=="all")l=l.filter(r=>DOCS.some(([k])=>(fd==="all"||fd===k)&&(fe==="all"||coincide(r.f[k],fe))));
  l.sort((a,b)=>{
   let x,y;
   if(sortK==="min"){x=a.min;y=b.min}
@@ -149,17 +161,17 @@ function draw(){
  $("tb").innerHTML=l.map(r=>`<tr><td class="pl">${r.t||"---"}</td><td class="pl">${r.c||"---"}</td>${DOCS.map(([k])=>{const s=r["s"+k];return `<td><span class="bd ${s.k}">${s.t}</span><span class="d">${fmt(r.f[k])}</span></td>`}).join("")}</tr>`).join("");
 }
 function copiarImg(){
- const fin=new Date(hoy.getFullYear(),hoy.getMonth()+1,0),fd=$("fd").value;
- const ven=f=>{if(!f)return null;const n=Math.round((f-hoy)/864e5);
+ const fe=$("fe").value,fd=$("fd").value,fin=finMes();
+ const dias=f=>Math.round((f-hoy)/864e5);
+ const sel=(k,f)=>{if(!f||!(fd==="all"||fd===k))return false;const n=dias(f);if(n<-1)return false;return fe==="all"?f<=fin:coincide(f,fe)};
+ const ven=f=>{const n=dias(f);
   if(n===0)return{c:"#e60000",t:" (VENCE HOY)"};
   if(n===-1)return{c:"#e60000",t:" (VENCIDO AYER)"};
-  if(n>0&&f<=fin)return{c:"#ff9800",t:" (EN "+n+" DÍAS)"};
-  return null};
- const hl=k=>fd==="all"||fd===k;
- const l=filtrado().filter(r=>DOCS.some(([k])=>hl(k)&&ven(r.f[k])));
+  return{c:n>30?"#15803d":"#ff9800",t:" (EN "+n+" DÍAS)"}};
+ const l=filtrado().filter(r=>DOCS.some(([k])=>sel(k,r.f[k])));
  if(!l.length)return toast("No hay vencimientos para copiar con los filtros actuales");
  const heads=["Placa de Tracto","Placa de Cisterna","Vencimiento de Cubicación","Fecha Vencimiento SOAT","Fecha Vencimiento Inspección Técnica Tracto","Fecha Vencimiento Inspección Técnica Cisterna"];
- const body=l.map(r=>[{t:r.t||"---"},{t:r.c||"---"},...DOCS.map(([k])=>{const f=r.f[k],v=hl(k)?ven(f):null;return v?{t:fmt(f)+v.t,c:v.c,b:1}:{t:fmt(f)}})]);
+ const body=l.map(r=>[{t:r.t||"---"},{t:r.c||"---"},...DOCS.map(([k])=>{const f=r.f[k],v=sel(k,f)?ven(f):null;return v?{t:fmt(f)+v.t,c:v.c,b:1}:{t:fmt(f)}})]);
  const S=2,rh=34,hh=52,pad=14,fz="13px 'Segoe UI',Arial,sans-serif";
  const m=document.createElement("canvas").getContext("2d");m.font="bold "+fz;
  const cw=heads.map((h,ci)=>{let w=ci<2?105:150;body.forEach(r=>{w=Math.max(w,m.measureText(r[ci].t).width+pad*2)});return Math.ceil(w)});

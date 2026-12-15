@@ -49,7 +49,7 @@ td{padding:10px 12px;border-top:1px solid var(--bd);white-space:nowrap}
  <div><h1>🚛 Vencimientos de flota</h1><div class="sub" id="info">Carga tu archivo vehiculos.xlsx para comenzar</div></div>
  <div style="display:flex;gap:8px;flex-wrap:wrap">
   <button class="btn" id="bf">📂 Cargar Excel</button>
-  <button class="btn p" id="bc" disabled>📋 Copiar vencimientos del mes</button>
+  <button class="btn p" id="bc" disabled>🖼️ Copiar tabla del mes (imagen)</button>
  </div>
 </header>
 <input type="file" id="fi" accept=".xlsx,.xls,.csv" hidden>
@@ -170,6 +170,39 @@ function copiar(){
   .then(()=>toast("Tabla copiada ✔ ("+it.length+" documentos)")).catch(fb);
  }catch(e){fb()}
 }
+function copiarImg(){
+ const it=mesItems(),mes=hoy.toLocaleDateString("es-PE",{month:"long",year:"numeric"});
+ if(!it.length)return toast("No hay vencimientos en "+mes);
+ const S=2,cw=[140,140,200,140,170],rh=34,top=72,tw=cw.reduce((a,b)=>a+b,0),W=tw+40,H=top+rh*(it.length+1)+46;
+ const cv=document.createElement("canvas");cv.width=W*S;cv.height=H*S;
+ const x=cv.getContext("2d");x.scale(S,S);
+ x.fillStyle="#fff";x.fillRect(0,0,W,H);
+ x.textBaseline="middle";x.textAlign="left";
+ x.fillStyle="#003366";x.font="bold 20px Arial,sans-serif";x.fillText("Vencimientos de documentación vehicular – "+mes,20,26);
+ x.fillStyle="#667085";x.font="13px Arial,sans-serif";x.fillText("Generado el "+fmt(hoy)+" · "+it.length+" documentos",20,50);
+ const col={r:["#fee2e2","#b91c1c"],a:["#fef3c7","#b45309"],g:["#dcfce7","#15803d"],n:["#eeeeee","#555555"]};
+ const tabla=[["Placa Tracto","Placa Cisterna","Documento","Vencimiento","Estado"],...it.map(i=>[i.t||"---",i.c||"---",i.doc,fmt(i.d),i.s.t])];
+ x.textAlign="center";
+ tabla.forEach((cells,ri)=>{
+  const y=top+ri*rh;let x0=20;
+  cells.forEach((tx,ci)=>{
+   let bg=ri%2?"#ffffff":"#f7f8fa",fg="#14213d",b=ci<2;
+   if(ri===0){bg="#001f4d";fg="#ffffff";b=true}
+   else if(ci===4){const c=col[it[ri-1].s.k];bg=c[0];fg=c[1];b=true}
+   x.fillStyle=bg;x.fillRect(x0,y,cw[ci],rh);
+   x.strokeStyle="#d0d5dd";x.strokeRect(x0+.5,y+.5,cw[ci],rh);
+   x.fillStyle=fg;x.font=(b?"bold ":"")+"14px Arial,sans-serif";
+   x.fillText(tx,x0+cw[ci]/2,y+rh/2);x0+=cw[ci];
+  });
+ });
+ const mostrar=()=>{
+  const o=document.createElement("div");
+  o.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;overflow:auto";
+  o.innerHTML='<div style="color:#fff;font-weight:600;text-align:center">Clic derecho → Copiar imagen (o mantén presionada la imagen)</div><img src="'+cv.toDataURL("image/png")+'" style="max-width:100%;background:#fff;border-radius:8px"><button class="btn p">Cerrar</button>';
+  o.querySelector("button").onclick=()=>o.remove();document.body.appendChild(o);
+ };
+ try{navigator.clipboard.write([new ClipboardItem({"image/png":new Promise(r=>cv.toBlob(r,"image/png"))})]).then(()=>toast("Imagen copiada ✔ Pégala en WhatsApp o correo")).catch(mostrar)}catch(e){mostrar()}
+}
 function toast(m){const t=$("t");t.textContent=m;t.classList.add("s");setTimeout(()=>t.classList.remove("s"),2400)}
 function file(f){
  const rd=new FileReader();
@@ -179,7 +212,7 @@ function file(f){
 DOCS.forEach(([k,n])=>{const o=document.createElement("option");o.value=k;o.textContent=n;$("fd").appendChild(o)});
 $("bf").onclick=()=>$("fi").click();
 $("fi").onchange=e=>e.target.files[0]&&file(e.target.files[0]);
-$("bc").onclick=copiar;$("q").oninput=draw;$("fe").onchange=draw;$("fd").onchange=draw;
+$("bc").onclick=copiarImg;$("q").oninput=draw;$("fe").onchange=draw;$("fd").onchange=draw;
 const dz=$("dz");
 ["dragover","dragenter"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("on")}));
 ["dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("on")}));

@@ -61,6 +61,7 @@
   .pill{display:inline-block;height:30px;line-height:30px;padding:0 14px;border-radius:.75rem;font-size:.75rem;font-weight:600;white-space:nowrap;text-align:center}
   .leg span{display:inline-flex;align-items:center;line-height:1.2}
   .leg .dot{margin-right:6px;flex:none}
+  .cargando #tanques,.cargando #lineChart{opacity:.12;transition:opacity .3s}
 </style>
 </head>
 <body>
@@ -267,13 +268,24 @@ function filasDesdeCSV(texto) {
   return filas.filter(r => r.Capacidad_Maxima > 0);
 }
 
+function urlCSV() {                      // acepta también el enlace de "Página web" (pubhtml) y lo convierte
+  let u = CONFIG.CSV_URL.trim().replace("/pubhtml", "/pub");
+  if (!/output=csv/.test(u)) u += (u.includes("?") ? "&" : "?") + "output=csv";
+  return u;
+}
+
 async function fetchDatos() {
   if (!configurado) {                      // modo demostración
     await new Promise(r => setTimeout(r, 1200));
     return EXCEL_ROWS;
   }
-  const url = CONFIG.CSV_URL + (CONFIG.CSV_URL.includes("?") ? "&" : "?") + "t=" + Date.now();
-  const res = await fetch(url);
+  const base = urlCSV();
+  let res;
+  try { res = await fetch(base + "&t=" + Date.now()); }
+  catch (e1) {
+    try { res = await fetch(base); }       // segundo intento, sin el parámetro extra
+    catch (e2) { throw new Error("No se pudo leer tu hoja de Google Sheets. Abre el enlace CSV en el navegador: debe mostrar filas de texto separadas por comas. Si no, vuelve a publicar la hoja como CSV."); }
+  }
   if (!res.ok) throw new Error("No se pudo leer la hoja publicada (" + res.status + ").");
   return filasDesdeCSV(await res.text());
 }
@@ -462,6 +474,13 @@ function banner(msg, tipo) {
   b.classList.toggle("hidden", !msg);
 }
 
+const CLAVE_CACHE = "grifos_cache_v1";
+function leerCache() {
+  try { const c = JSON.parse(localStorage.getItem(CLAVE_CACHE)); if (c && Array.isArray(c.rows) && c.rows.length) return c; } catch (e) {}
+  return null;
+}
+function guardarCache() { try { localStorage.setItem(CLAVE_CACHE, JSON.stringify({ t: Date.now(), rows: datos })); } catch (e) {} }
+
 async function sincronizar() {
   const btn = $("sync");
   btn.disabled = true;
@@ -471,11 +490,13 @@ async function sincronizar() {
     poblarGrifos();
     poblarFechas();
     render();                            // procesa la última fila de cada tanque y redibuja
+    if (configurado) guardarCache();
     banner(configurado ? avisoDatos : "Modo demostración: pega el enlace CSV de Google Sheets en CONFIG.CSV_URL.");
     stamp();
   } catch (e) {
     banner(e.message || "No se pudo sincronizar.", "err");
   } finally {
+    document.body.classList.remove("cargando");
     btn.disabled = false;
     btn.textContent = "Actualizar Stock";
   }
@@ -695,11 +716,10 @@ function dibujarTabla(g, W, H, m) {
       g.fillText(Math.round(c.pct) + "% " + e.txt, cx, y + 52);
     });
   });
-  g.textAlign = "left"; g.fillStyle = "#94a3b8"; g.font = `11px ${F}`; g.fillText("Sobre cada cifra: capacidad del tanque (6k = 6,000 gal)", x0, H - 16);
 }
 
 async function generarTabla() {
-  const m = matrizRed(), W = 603, H = 106 + 42 + m.filas.length * 66 + 44, S = 2;
+  const m = matrizRed(), W = 603, H = 106 + 42 + m.filas.length * 66 + 20, S = 2;
   const c = document.createElement("canvas");
   c.width = W * S; c.height = H * S;
   const g = c.getContext("2d"); g.scale(S, S);
@@ -749,6 +769,14 @@ if (!configurado) {
   banner("Modo demostración: pega el enlace CSV de Google Sheets en CONFIG.CSV_URL.");
   stamp();
 } else {
+  const c = leerCache();
+  if (c) {                                 // muestra al instante lo último guardado mientras Google responde
+    datos = c.rows; poblarGrifos(); poblarFechas(); render();
+    $("lastSync").textContent = "Datos guardados, actualizando...";
+  } else {                                 // primera vez: no mostrar cifras de ejemplo
+    document.body.classList.add("cargando");
+    banner("Cargando los datos de tu hoja...");
+  }
   sincronizar();                           // carga al abrir la página
   if (CONFIG.AUTO_REFRESH_MIN > 0) setInterval(sincronizar, CONFIG.AUTO_REFRESH_MIN * 60000);
 }

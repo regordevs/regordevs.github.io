@@ -201,7 +201,7 @@ const nf = n => Math.round(n).toLocaleString("es-PE");
    Archivo > Compartir > Publicar en la web > hoja "Datos" > Valores separados por comas
    ================================================================ */
 const CONFIG = {
-  CSV_URL: "https://docs.google.com/spreadsheets/d/e/2PACX-1vRhDEk2SS8IdeItndSEDOovLe3MhamxwpZUb-cp2x2CkzTqoOlIUXWeAU67eBKFQw/pub?gid=814886974&single=true&output=csv",
+  CSV_URL: "https://docs.google.com/spreadsheets/d/e/2PACX-1vRhDEk2SS8IdeItndSEDOovLe3MhamxwpZUb-cp2x2CkzTqoOlIUXWeAU67eBKFQw/pub?gid=1144311606&single=true&output=csv",
   AUTO_REFRESH_MIN: 5                     // 0 = sin actualización automática
 };
 const REQUIRED = ["Grifo", "Fecha", "ID_Tanque", "Combustible", "Capacidad_Maxima", "Stock_Fisico", "Compras_Recibidas"];
@@ -669,7 +669,7 @@ function dibujarTabla(g, W, H, m) {
     g.fillStyle = c; g.beginPath(); g.arc(lx + 5, ly, 5, 0, 6.2832); g.fill(); lx += 16;
     g.fillStyle = "#475569"; g.fillText(t, lx, ly); lx += g.measureText(t).width + 22;
   });
-  const x0 = 24, y0 = 106, hh = 42, rh = 58, cw0 = 150, cw = 135;
+  const x0 = 24, y0 = 106, hh = 42, rh = 66, cw0 = 150, cw = 135;
   const xs = [x0, x0 + cw0, x0 + cw0 + cw, x0 + cw0 + 2 * cw], xe = x0 + cw0 + 3 * cw;
   const heads = [["Grifo", "#0b1322"], ...FUELS.map(f => [NOM[f], HEAD_COL[f]])];
   heads.forEach(([t, col], i) => {
@@ -688,17 +688,18 @@ function dibujarTabla(g, W, H, m) {
       const c = r.celdas[f], cx = xs[j + 1] + cw / 2;
       if (!c) { g.fillStyle = "#94a3b8"; g.font = `18px ${F}`; g.fillText("—", cx, y + rh / 2); return; }
       const e = estado(c.pct), seguro = e.txt === "Seguro", nota = c.fecha !== m.fsel ? "dato del " + c.fecha.slice(8, 10) + "/" + c.fecha.slice(5, 7) : "";
-      g.fillStyle = "#0f172a"; g.font = `bold 17px ${F}`; g.fillText(nf(c.stock), cx, y + (nota ? 19 : 22));
+      const cap = String(+(c.cap / 1000).toFixed(2)) + "k";          // 6000 -> 6k, 1500 -> 1.5k
+      g.fillStyle = "#94a3b8"; g.font = `bold 11px ${F}`; g.fillText(nota ? cap + " · " + nota : cap, cx, y + 13);
+      g.fillStyle = "#0f172a"; g.font = `bold 17px ${F}`; g.fillText(nf(c.stock), cx, y + 32);
       g.fillStyle = seguro ? VERDE : TXT_ESTADO[e.txt]; g.font = seguro ? `11px ${F}` : `bold 12px ${F}`;
-      g.fillText(Math.round(c.pct) + "% " + e.txt, cx, y + (nota ? 37 : 41));
-      if (nota) { g.fillStyle = "#64748b"; g.font = `11px ${F}`; g.fillText(nota, cx, y + 51); }
+      g.fillText(Math.round(c.pct) + "% " + e.txt, cx, y + 52);
     });
   });
-  g.textAlign = "right"; g.fillStyle = "#94a3b8"; g.font = `11px ${F}`; g.fillText("Monitor de Grifos", xe, H - 16);
+  g.textAlign = "left"; g.fillStyle = "#94a3b8"; g.font = `11px ${F}`; g.fillText("Sobre cada cifra: capacidad del tanque (6k = 6,000 gal)", x0, H - 16);
 }
 
 async function generarTabla() {
-  const m = matrizRed(), W = 603, H = 106 + 42 + m.filas.length * 58 + 44, S = 2;
+  const m = matrizRed(), W = 603, H = 106 + 42 + m.filas.length * 66 + 44, S = 2;
   const c = document.createElement("canvas");
   c.width = W * S; c.height = H * S;
   const g = c.getContext("2d"); g.scale(S, S);
